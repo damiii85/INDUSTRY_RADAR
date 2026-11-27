@@ -1,0 +1,84 @@
+# ==============================
+# Environment & API Keys
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# ==============================
+# Django
+# ==============================
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+media/
+*.log
+
+# ==============================
+# Vue & Node.js
+# ==============================
+node_modules/
+dist/
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==============================
+# DART Data
+# ==============================
+data/raw/
+data/processed/
+data/reports/
+data/downloads/
+
+# ==============================
+# RAG & Vector Database
+# ==============================
+chroma_db/
+vector_db/
+embeddings/
+models/
+.cache/
+*.faiss
+
+# ==============================
+# Jupyter Notebook
+# ==============================
+.ipynb_checkpoints/
+
+# ==============================
+# IDE & Editor
+# ==============================
+.vscode/
+.idea/
+
+# ==============================
+# OS
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==============================
+# Temporary Files
+# ==============================
+*.tmp
+*.bak
+*.swp
+temp/
+tmp/

@@ -1,93 +1,71 @@
-# finalpjt
+# INDUSTRY RADAR
 
+> 유사 기업의 사업 변화 이력을 기반으로 새로운 성장 기회를 발견하는 AI 신사업 추천 서비스
 
+## 1. 서비스 개요
 
-## Getting started
+OpenDART의 연도별 사업보고서를 분석하여 과거에 우리 기업과 유사한 사업을 영위했던 기업들의 신사업 진출 사례를 추천한다.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+단순히 성장하는 산업을 추천하는 것이 아니라, 실제 기업의 사업 확장 사례를 기반으로 사업기획자의 신규 사업 발굴 및 의사결정을 지원한다.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## 2. 서비스 타깃
 
-## Add your files
+- 신사업기획 및 경영전략 담당자
+- 사업 다각화를 검토하는 기업
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 3. 핵심 기능
 
-```
-cd existing_repo
-git remote add origin https://lab.ssafy.com/pyd0805/finalpjt.git
-git branch -M master
-git push -uf origin master
-```
+- **유사 기업 추천:** 자사의 현재 사업과 유사한 과거 사업 이력을 가진 기업 추천
+- **사업 변화 분석:** 연도별 사업보고서를 비교하여 기업의 사업 확장 과정 분석
+- **신사업 추천:** 유사 기업의 진출 사례를 기반으로 신규 사업 분야 추천
+- **RAG 기반 분석:** 신사업 진출 배경, 추진 과정, 추천 근거 및 위험요인 제공
 
-## Integrate with your tools
+## 4. 추천 결과 예시
 
-* [Set up project integrations](https://lab.ssafy.com/pyd0805/finalpjt/-/settings/integrations)
+사용자 기업: 자동차 부품 제조기업
 
-## Collaborate with your team
+| 추천 기업 | 2023년 | 2024년 | 2025년 |
+|---|---|---|---|
+| A 기업 | 자동차 부품 | 로봇 부품 개발 | 로봇 부품 공급 |
+| B 기업 | 금속 부품 | 전기차 부품 연구 | 전기차 부품 생산 |
+| C 기업 | 정밀 기계부품 | 반도체 부품 개발 | 반도체 사업부 신설 |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+※ 서비스 설명을 위한 가상 사례
 
-## Test and Deploy
+## 5. 구현 방향
 
-Use the built-in continuous integration in GitLab.
+| 구분 | 구현 방법 |
+|---|---|
+| 데이터 수집 | OpenDART API를 활용한 연도별 사업보고서 및 재무정보 수집 |
+| 추천 알고리즘 | 콘텐츠 기반 필터링, 코사인 유사도, 가중치 기반 스코어링 |
+| 사업 변화 분석 | 연도별 주요 사업, 제품, 연구개발활동 비교 |
+| RAG | 사업보고서 원문 기반 추천 근거 및 신사업 사례 분석 |
+| 시각화 | 기업별 사업 변화 타임라인 및 추천 결과 제공 |
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## 6. 서비스 이용 흐름
 
-***
+기업 선택 → 기존 사업 분석 → 과거 유사 기업 탐색 → 신사업 진출 사례 추천 → RAG 기반 상세 분석
 
-# Editing this README
+## 7. 활용 데이터
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+**[OpenDART API](https://opendart.fss.or.kr/)**
 
-## Suggestions for a good README
+- 기업 기본정보 및 산업분류
+- 연도별 사업보고서
+- 주요 제품 및 서비스
+- 연구개발활동
+- 신규 사업 추진 현황
+- 재무정보
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 8. 차별점 및 기대 효과
 
-## Name
-Choose a self-explaining name for your project.
+- 현재 유사한 기업이 아닌 **과거에 우리와 유사했던 기업**을 탐색
+- 실제 기업의 사업 변화 이력을 기반으로 신사업 추천
+- 출처가 명확한 데이터 기반 의사결정 지원
+- 사업기획자의 기업 조사 및 신규 사업 탐색 시간 단축
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+※ 현재 기획 단계로, 사업보고서 수집 및 사업 변화 이력 추출 가능성에 대한 사전 검증이 필요하다.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**기업의 과거를 분석하여 새로운 사업의 방향을 발견하다.**
