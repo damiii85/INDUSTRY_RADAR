@@ -1,35 +1,18 @@
-# Backend
-Django
-djangorestframework
-django-cors-headers
+# Initial environment only. Add analysis/AI packages when their features need them.
+Django==5.2.20
+djangorestframework==3.16.1
+python-dotenv==1.2.4
+psycopg[binary]==3.3.9
+pgvector==0.5.1
+requests==2.34.2
+lxml==6.2.1
 
-# API & Environment
-requests
-python-dotenv
-
-# Data Processing
-pandas
-numpy
-lxml
-beautifulsoup4
-
-# Recommendation Algorithm
-scikit-learn
-
-# Embedding & Vector DB
-sentence-transformers
-chromadb
-
-# RAG
-langchain
-langchain-community
-langchain-text-splitters
-langchain-chroma
-langchain-huggingface
-
-# LLM API (OpenAI 사용 시)
-openai
-langchain-openai
-
-# Utilities
-tqdm
+# Transitive dependencies pinned for repeatable installation.
+asgiref==3.13.0
+sqlparse==0.6.1
+tzdata==2026.6
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.21
+urllib3==2.8.0
+typing-extensions==4.16.0
