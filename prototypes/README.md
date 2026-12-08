@@ -2,6 +2,10 @@
 
 `figma-make/`는 2026-12-08 제공된 `기업 신사업 분석 대시보드.zip`의 원본 소스다. UI/UX를 분석하고 실제 Vue 구현에서 동작을 참고하기 위해 보관한다. 운영 서비스 소스는 기존 `../frontend/`와 `../backend/`이며, 이 React 프로젝트를 서비스에 추가한 것이 아니다.
 
+Figma Make 원본: [기업 신사업 분석 대시보드](https://www.figma.com/make/h7sv7zX8A7YF5P8wXDYiwA/%EA%B8%B0%EC%97%85-%EC%8B%A0%EC%82%AC%EC%97%85-%EB%B6%84%EC%84%9D-%EB%8C%80%EC%8B%9C%EB%B3%B4%EB%93%9C?t=zELSSk6693D71YAp-1). ERD 및 API 시각 자료는 [디자인 자료 안내](../docs/design/README.md)에서 함께 확인한다.
+
+ERD 공유 화면: [INDUSTRY RADAR ERD](https://dbdiagram.io/e/6b17c4ef7fe2b5c71242613f/6b17c9bd7fe2b5c71242b7cd).
+
 ## 구성과 원본 보존
 
 ```text

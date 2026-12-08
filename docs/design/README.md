@@ -6,7 +6,8 @@
 
 | 자료 | 위치 / 용도 |
 |---|---|
-| Figma Make 원본 | [제공된 Figma Make 링크](https://www.figma.com/make/h7sv7zX8A7YF5P8wXDYiwA/) |
+| Figma Make 원본 | [기업 신사업 분석 대시보드](https://www.figma.com/make/h7sv7zX8A7YF5P8wXDYiwA/%EA%B8%B0%EC%97%85-%EC%8B%A0%EC%82%AC%EC%97%85-%EB%B6%84%EC%84%9D-%EB%8C%80%EC%8B%9C%EB%B3%B4%EB%93%9C?t=zELSSk6693D71YAp-1) |
+| ERD 공유 화면 | [INDUSTRY RADAR ERD](https://dbdiagram.io/e/6b17c4ef7fe2b5c71242613f/6b17c9bd7fe2b5c71242b7cd) |
 | 첨부 소스 | [prototypes/figma-make](../../prototypes/figma-make/) — ZIP에서 추출한 React 원본 |
 | 원본 파일 목록·해시 | [figma-make.manifest.json](../../prototypes/figma-make.manifest.json) |
 | 실행·관리 안내 | [prototypes/README.md](../../prototypes/README.md) |
@@ -18,7 +19,7 @@
 | 이전 정합성 검토 | [OPENAPI_REVIEW.md](../OPENAPI_REVIEW.md) |
 | 앱 책임 / 개발 순서 | [ARCHITECTURE.md](../ARCHITECTURE.md) / [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) |
 
-Figma 링크는 사용자가 제공한 원본 위치다. 이번 분석은 첨부 ZIP의 소스코드 기준이며, 온라인 Figma의 최신 화면/버전과 같음을 확인하지 않았다. 실제 dbdiagram 공유 링크는 제공되지 않아 생성하거나 추측하지 않았다.
+Figma와 ERD 링크는 사용자가 제공한 공유 위치다. ERD URL은 제공된 iframe의 src에서 추출했다. 이번 분석은 첨부 ZIP과 PNG 기준이며, 온라인 공유 화면의 최신 내용·접근 권한과 로컬 자료의 일치 여부는 확인하지 않았다.
 
 ## ERD 미리보기
 
