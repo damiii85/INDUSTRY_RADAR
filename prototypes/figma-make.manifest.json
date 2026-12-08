@@ -1,0 +1,145 @@
+{
+  "source_archive": "기업 신사업 분석 대시보드.zip",
+  "archive_sha256": "13241f44c246025cf5745f3ce9800ae27e4992854af93c28b3ae93955fbdddcc",
+  "file_count": 27,
+  "total_source_bytes": 120334,
+  "stripped_wrapper": null,
+  "excluded_entries": [],
+  "files": [
+    {
+      "path": ".figma/README.md",
+      "bytes": 664,
+      "sha256": "6ab2aa81b6dee16d3426441f67c7f0f1d4562ed358431aea232a543ad76bbdac"
+    },
+    {
+      "path": ".figma/make/analyze-routes",
+      "bytes": 70,
+      "sha256": "7a81578bcfa5ba5f2105d7165e0cd2d8d1c6151d2a0c5ba766b3ef1c824ee788"
+    },
+    {
+      "path": ".figma/make/deploy",
+      "bytes": 88,
+      "sha256": "fe35b0aff744f5aa8bb16eb1590c720ff6b0ff4bce9ede78f73e02bbfd7e7f3f"
+    },
+    {
+      "path": ".figma/make/deploy-preview",
+      "bytes": 163,
+      "sha256": "3b82ce85bad03ce7b0e4e288a6e40e5caf119c41a392de3d3420ff17c42d0e8b"
+    },
+    {
+      "path": ".figma/make/deploy.json",
+      "bytes": 26,
+      "sha256": "684b3b8d6086c8b0a68952482fb08d1990bae8a598e13626373388a7d8465b50"
+    },
+    {
+      "path": ".figma/make/dev",
+      "bytes": 52,
+      "sha256": "91f795e632539988b0fe3de57084839f41a827ba5c274590388f7d0650ec2314"
+    },
+    {
+      "path": ".figma/make/dev.json",
+      "bytes": 937,
+      "sha256": "b085a13de1d547bc4b5906dc1d921a6f20d07816d019e76ffd31910c57a56b5c"
+    },
+    {
+      "path": ".figma/make/format",
+      "bytes": 63,
+      "sha256": "254598ef0d1a61c3abc2a426c7065487ca140c8f9b90e4d66ea05dff20832335"
+    },
+    {
+      "path": ".figma/make/install",
+      "bytes": 90,
+      "sha256": "90705d33ffd6b0700def7f2f304fd24ae04e17af5fc7d8437df44cf546d64891"
+    },
+    {
+      "path": ".figma/make/langserver",
+      "bytes": 106,
+      "sha256": "e6b9034d28bbc82e6333a3b77f8d5fd593ac54eeed7e4e76569329fdbb534fff"
+    },
+    {
+      "path": ".figma/make/site.json",
+      "bytes": 303,
+      "sha256": "e98f5d69ca6b80b2cfba164ee8a64cc59c30329c87aebf004c89cfa86a99e007"
+    },
+    {
+      "path": ".gitattributes",
+      "bytes": 7728,
+      "sha256": "fdd53ecc7bf79a69d3ef228ec98e0151f10e02702b90b553f04785b61db68354"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 424,
+      "sha256": "6770e60e045a25964f62df2a396a19b3f5c402facbf43c73c125b021b2fc5674"
+    },
+    {
+      "path": ".mise.toml",
+      "bytes": 43,
+      "sha256": "6d2834ef5f78a7dc4c384570a62b895137fdf63df171d237f0747932bd001435"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 3455,
+      "sha256": "bdf3c52f1217265add90286a4fd3faa256d1c0ed8b8f44b4471ee58a1db295df"
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 11,
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    {
+      "path": "index.html",
+      "bytes": 440,
+      "sha256": "768eac67e6271681de61c23f1c94a6bf688607bbad2d0bccafd8f4bfe789a079"
+    },
+    {
+      "path": "package.json",
+      "bytes": 586,
+      "sha256": "9c9204fb8bfbfa55473b57d531bfbfab5d5ecb0114e79239cbb96cb367598c89"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "bytes": 34666,
+      "sha256": "f1cc2852dc31e8a84721a3dc498dfd74a58eb4f7bfee831fb43e0e6f60d956af"
+    },
+    {
+      "path": "public/.gitattributes",
+      "bytes": 125,
+      "sha256": "cc5569403b253a8e7f72de4d8c16054cd36abbc68065e21678e5ed5ace1b42d6"
+    },
+    {
+      "path": "public/favicon.png",
+      "bytes": 2410,
+      "sha256": "e83dfb12d209c2da1390e424398f81e745992339073f7e6ef38ae8b5aea1b522"
+    },
+    {
+      "path": "src/App.tsx",
+      "bytes": 36247,
+      "sha256": "035b4a80ab03e995091fce0a5f8f8625492c4fb3c0458d56ca79c57f61702d24"
+    },
+    {
+      "path": "src/index.css",
+      "bytes": 841,
+      "sha256": "69e016e5d7c67eaf25e7426516971ecda4a37c059770065c6d2bbbbad2da1391"
+    },
+    {
+      "path": "src/main.tsx",
+      "bytes": 232,
+      "sha256": "5f49dce6e6cc4b5d678cf529ef892af0ab7dfa6afb300b11ad559224019b8b05"
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "bytes": 38,
+      "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 556,
+      "sha256": "e9d748e58729fcab2c77849d5dc095ad2801a2b9435e3062a1bb13b2dfeb7325"
+    },
+    {
+      "path": "vite.config.ts",
+      "bytes": 29970,
+      "sha256": "14380f3397c5c69025296ebd4780e89912b3eda348f5e225fdbb8f7e90058ba5"
+    }
+  ]
+}

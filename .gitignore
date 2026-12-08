@@ -85,3 +85,30 @@ desktop.ini
 *.swp
 temp/
 tmp/
+
+# ==============================
+# Preserved design prototypes (keep original source/config/lockfiles)
+# ==============================
+prototypes/**/node_modules/
+prototypes/**/dist/
+prototypes/**/build/
+prototypes/**/.git/
+prototypes/**/.cache/
+prototypes/**/.vite/
+prototypes/**/.pnpm-store/
+prototypes/**/.turbo/
+prototypes/**/.figma/design-context/
+prototypes/**/.plugins/
+prototypes/**/.opencode-skills/
+prototypes/**/.env*
+prototypes/**/.tmp-*
+prototypes/**/*.tsbuildinfo
+prototypes/**/vite.config.*.timestamp-*
+prototypes/**/.npmrc
+prototypes/**/.netrc
+prototypes/**/*credentials*.json
+prototypes/**/*service-account*.json
+prototypes/**/*.pem
+prototypes/**/*.key
+prototypes/**/*.p12
+prototypes/**/*.pfx
