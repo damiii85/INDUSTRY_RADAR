@@ -1,0 +1,10 @@
+{
+  "description": "공시 데이터로 유사 기업의 사업 변화와 신사업 진출 사례를 분석해 기업의 신사업 기획과 전략 검토를 지원합니다.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

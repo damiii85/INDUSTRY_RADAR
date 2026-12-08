@@ -1,0 +1,346 @@
+// INDUSTRY RADAR — 팀 시각 검토용, 모델/마이그레이션 구현 아님.
+// 기준: ERD.md(2026-12-07). ERD.md는 설계 근거/제약조건의 원본으로 유지한다.
+// 물리명은 Django 기본 app_label_modelname 규칙으로 표시한 검토용 이름이다.
+// 미정 사항: 길이 없는 Char/URL은 varchar로 표시(무제한 길이 확정이 아님).
+// enum은 허용값을 note에 기록한 varchar로 표시하며 PostgreSQL ENUM 도입을 뜻하지 않는다.
+// ERD에서 nullable로 명시한 필드만 null, 나머지는 not null로 번역했다.
+// blank는 SQL NULL이 아니다. 필드 기본값은 명시된 경우만 표시한다.
+// default는 Django 모델 기본값 의미이며 SQL DB default 확정을 뜻하지 않는다.
+// PK/UNIQUE의 인덱스는 암묵적, FK 단일 인덱스는 Django 기본 생성 대상이다.
+// 추가 복합 인덱스는 ERD §4의 컬럼 조합을 표시한 검토안(명칭/정렬 미정).
+// 기본 auth 테이블은 Django 5.2 표준 구성. 도메인 7개와 구분한다.
+// Django 기본 auth/contenttypes의 PK는 AutoField(integer), 도메인 PK는 bigint다.
+// django_session은 ERD의 승인 후 세션 인증 계획이며 현재 설치 완료 의미가 아니다.
+// migration 관리용 django_migrations는 서비스 ERD 범위가 아니다.
+//
+// 별도 보고 — ERD/API 불일치·미정(이번 파일에서 해결하지 않음):
+// 1. API reports의 filed_at_precision은 ERD에서 precision=date 의미만 설명하고
+//    저장 필드/보존 위치를 정의하지 않는다. 컬럼을 추가하지 않았다.
+// 2. ERD §4 observation 인덱스의 date는 실제 컬럼명이 아니다. 아래 event_date
+//    (jsonb)로 대응 표시했으며, 부분 날짜 정렬용 표현식/인덱스는 합의가 필요하다.
+// 3. BusinessCase/CaseObservation의 review_status 허용값은 별도 명시가 없다.
+//    Snapshot 상태 집합을 임의로 전용하지 않았다.
+// 4. API analysis_status/available_years/selected/latest_stage/observed_at 등은
+//    조회·집계로 제공 가능하므로 저장 컬럼을 추가하지 않았다. 집계 규칙은 구현 전 검토.
+// 5. API changes와 case detail의 observations 예시 필드 구성이 다르다.
+//    같은 관찰 계약이라는 설명 대비 축약 예시인지 최종 serializer 필드인지 확인 필요.
+//
+// DBML로 강제하지 않는 PostgreSQL/Django/서비스 제약:
+// - CREATE EXTENSION vector 필요. vector(1536)은 실제 pgvector 타입이다.
+// - 조건부 UNIQUE: report(company_id,fiscal_year,report_type) WHERE is_current=true.
+// - 조건부 UNIQUE: snapshot(report_id) WHERE is_active=true AND review_status='approved'.
+//   무조건 report unique로 바꾸지 않는다. 활성 승인본 이외 상태 전이는 승인 로직 검증.
+// - PositiveSmallInteger: 0 <= fiscal_year <= 32767 (PostgreSQL CHECK 대상).
+// - corp_code 숫자 8자리, rcept_no 숫자 14자리, 해시/JSON 구조는 검증 계층에서 확인.
+// - JSON object/array, 부분 날짜 ISO 길이·실재 날짜, nullable 3상태 bool을 보존한다.
+// - embedding_dimensions=1536, model=text-embedding-3-small, finite/nonzero 검사.
+// - supersedes는 같은 논리 그룹의 확인된 이전 버전. 교차 행 조건은 서비스 검증.
+// - case.company=report.company, JSON의 source ID/report/parser/hash/offset/quote
+//   일치 및 ready 블록만 사용은 FK/단일 행 CHECK로 보장할 수 없다.
+// - chunk report별 활성 processing_key 하나는 transaction으로 검증한다.
+//   (report_id,is_active) UNIQUE는 여러 청크를 막으므로 만들지 않는다.
+// - SourceBlock.text 불변, 원문/기존 버전/참조 블록 물리 삭제 금지.
+// - 핵심 FK의 PROTECT는 Django 삭제 수집기의 동작이다. 아래 NO ACTION은
+//   SQL 관계 표현이며 Django PROTECT 자체를 구현하거나 대체하지 않는다.
+// - reviewed_by nullable FK의 on_delete 정책은 ERD 미정. SET NULL을 임의 도입하지 않음.
+// - auth FK의 Django CASCADE도 SQL ON DELETE CASCADE와 구분한다.
+// - PostgreSQL varchar UNIQUE의 LIKE용 보조 인덱스 등 실제 Django DDL은
+//   향후 승인된 migration/sqlmigrate에서 확인한다. HNSW/GIN 인덱스는 추가하지 않는다.
+//
+// 사용: https://dbdiagram.io 에서 새 다이어그램을 열고 이 파일 전체를
+// DBML 편집기에 붙여넣는다. 오른쪽 ERD에서 관계선/컬럼/Note를 검토한다.
+// 도메인/인증 그룹을 구분해서 검토하고 위 미정 사항을 합의한 후 모델을 구현한다.
+// SQL export는 배포용 DDL이 아니다(조건부 UNIQUE/서비스 검증 등이 생략됨).
+// 문법 참고: https://dbml.dbdiagram.io/docs/
+
+Project industry_radar {
+  database_type: 'PostgreSQL'
+  Note: '팀 승인 전 설계 시각화. ERD.md가 설계 근거 원본. PostgreSQL 16 + pgvector, UTC 저장/KST 표시. 미정 사항과 DBML 밖 제약은 파일 상단 주석 참조.'
+}
+
+Table companies_company {
+  id bigint [pk, increment, not null, note: 'BigAutoField 기업 PK']
+  corp_code varchar(8) [not null, unique, note: 'OpenDART 기업코드. 선행 0 보존, 숫자 8자리 검증']
+  name varchar(200) [not null, note: '기업 표시명, icontains 검색']
+  stock_code varchar(6) [not null, note: '종목코드, blank 허용. 비상장에 NULL을 임의 적용하지 않음']
+  industry_code varchar(16) [not null, note: '원문 업종코드, blank 허용. 자리수 정규화 금지']
+  profile jsonb [not null, note: '현재 개황 object: 영문명/대표자/주소/결산월. 과거 특징으로 사용 금지']
+  profile_fetched_at timestamptz [null, note: '현재 개황 수집 시점']
+  dart_modified_on date [null, note: 'DART 원장 수정일']
+  is_supported boolean [not null, default: false, note: '분석 지원 여부. 검색 가능 여부와 구분']
+  Note: 'companies: 기업 원장. 업종 과거 이력은 저장하지 않는다.'
+}
+
+Table industry_radar_businessreport {
+  id bigint [pk, increment, not null, note: 'BigAutoField 공시 버전 PK']
+  company_id bigint [not null, note: '제출 기업 FK, Django PROTECT']
+  fiscal_year smallint [not null, note: '사업연도 PositiveSmallInteger, 0~32767. 접수연도와 구분']
+  period_end date [not null, note: '결산일']
+  report_type varchar [not null, note: 'MVP A001 사업보고서. 최대 길이 미정']
+  rcept_no varchar(14) [not null, unique, note: '버전별 접수번호, 숫자 14자리 문자열']
+  filed_at timestamptz [not null, note: '공개 시점. 일자만 알면 KST 당일 시작. precision 보존 위치 미정']
+  report_name varchar [not null, note: '원문 제목. 최대 길이 미정']
+  is_correction boolean [not null, note: '정정 공시 여부']
+  supersedes_id bigint [null, note: '확인된 이전 공시 버전 self FK, Django PROTECT']
+  is_current boolean [not null, note: '현재 활성 공시. 논리 그룹별 최대 1개(조건부 UNIQUE 주석 참조)']
+  is_withdrawn boolean [not null, note: '철회 여부']
+  raw_path varchar [not null, note: 'data/raw 아래 ZIP 상대 경로. 절대 경로 응답 금지. 길이 미정']
+  raw_sha256 varchar(64) [not null, note: 'ZIP 원본 SHA-256']
+  source_url varchar [not null, note: '비밀키 없는 공시 URL. URLField 최대 길이 미정']
+  active_parser_version varchar [null, note: '승인해 사용하는 블록 세트 버전. 길이 미정']
+  analysis_state varchar [not null, note: 'pending / processing / ready / failed. 저장 길이 미정']
+  error_code varchar [null, note: '노출 가능한 안전한 오류 코드. 길이 미정']
+  processed_at timestamptz [null, note: '분석 처리 시점']
+  indexes {
+    company_id [type: btree]
+    supersedes_id [type: btree]
+    (company_id, fiscal_year, report_type) [type: btree, note: '논리 그룹 조회. 조건부 UNIQUE는 별도 주석']
+  }
+  Note: 'industry_radar: 공시 버전 보존. 과거 cutoff에서 is_current만 사용하지 않으며 정정 전 원문/스냅샷/청크를 삭제하지 않는다.'
+}
+
+Table industry_radar_sourceblock {
+  id bigint [pk, increment, not null, note: 'BigAutoField 근거 블록 PK, evidence API의 id']
+  report_id bigint [not null, note: '원문 보고서 FK, Django PROTECT']
+  parser_version varchar [not null, note: '파싱/정제 규칙 버전. 길이 미정']
+  block_key varchar [not null, note: '동일 보고서/파서 내 블록 식별 키. 길이 미정']
+  "order" integer [not null, note: '문서 내부 순서']
+  section_path jsonb [not null, note: '절 제목 경로 string array']
+  kind varchar [not null, note: 'paragraph / table. 저장 길이 미정']
+  text text [not null, note: '불변 표준 텍스트. 인용 offset은 Unicode code point의 반개구간']
+  text_sha256 varchar(64) [not null, note: '표준 텍스트 SHA-256']
+  table_data jsonb [null, note: 'rows/rowspan/colspan/headers/unit/notes/related_block_ids']
+  source_locator jsonb [not null, note: 'XML 멤버명/line/XPath/정제 및 보정 내역']
+  review_state varchar [not null, note: 'ready / quarantined. 파싱 손상 격리. 길이 미정']
+  indexes {
+    report_id [type: btree]
+    (report_id, parser_version, block_key) [unique]
+    (report_id, "order") [type: btree]
+  }
+  Note: 'industry_radar: 원문 인용 기준. JSON 내부 source 참조는 SQL FK가 아니며 services에서 검증한다.'
+}
+
+Table industry_radar_companysnapshot {
+  id bigint [pk, increment, not null, note: 'BigAutoField 스냅샷 버전 PK']
+  report_id bigint [not null, note: '보고서 FK, Django PROTECT. 기업/연도는 보고서에서 파생']
+  processing_key varchar(64) [not null, note: '원문/파서/프롬프트/스키마/LLM fingerprint']
+  facts jsonb [not null, note: '사업/제품/서비스/기술/R&D 및 인용']
+  validation jsonb [not null, note: '기계 검사/거절 사유/작은 review_history 배열']
+  feature_text text [not null, note: '승인된 추천용 정제 텍스트']
+  feature_parts jsonb [not null, note: '항목별 문구 및 원문 참조']
+  llm_model varchar [not null, note: '추출 모델 provenance. 길이 미정']
+  prompt_version varchar [not null, note: '추출 프롬프트 버전. 길이 미정']
+  schema_version varchar [not null, note: '구조화 스키마 버전. 길이 미정']
+  review_status varchar [not null, note: 'pending / machine_valid / review_required / approved / rejected. 길이 미정']
+  reviewed_by_id integer [null, note: 'Django 기본 User 승인자 FK. on_delete 미정']
+  reviewed_at timestamptz [null, note: '의미 검토 시점']
+  is_active boolean [not null, note: '보고서 내 현재 추천 입력 버전. active 승인본 최대 하나']
+  embedding vector(1536) [null, note: '기업 유사도용 벡터. 실패 시 승인 사실 유지하고 NULL']
+  embedding_model varchar [not null, note: 'text-embedding-3-small. 길이 미정']
+  embedding_dimensions integer [not null, note: '1536 강제 검증']
+  embedding_input_hash varchar(64) [not null, note: '임베딩 입력 해시, 재임베딩 판단']
+  embedded_at timestamptz [null, note: '임베딩 완료 시점']
+  indexes {
+    report_id [type: btree]
+    reviewed_by_id [type: btree]
+    (report_id, processing_key) [unique]
+  }
+  Note: 'industry_radar: 기업 추천 특징 버전. machine_valid는 의미 승인이 아니며 추천 노출 불가. 조건부 UNIQUE는 상단 참조.'
+}
+
+Table industry_radar_businesscase {
+  id bigint [pk, increment, not null, note: 'BigAutoField 사업군 사례 PK']
+  company_id bigint [not null, note: '사례 기업 FK, Django PROTECT']
+  case_key varchar(120) [not null, note: '검토한 안정 키. 제목/LLM 출력 그대로 사용 금지']
+  title varchar [not null, note: '사례 제목. 길이 미정']
+  existing_business text [not null, note: '기존 사업/역량']
+  expansion_business text [not null, note: '확장 사업 분야']
+  canonical_tags jsonb [not null, note: '정규 제품/시장 태그']
+  subject jsonb [not null, note: '실제 주체: 본사/자회사/그룹, 명칭/corp_code(내부 값 nullable)']
+  first_event_date jsonb [null, note: '최초 확인 사건 부분 날짜 {value,precision}. 불명은 전체 NULL']
+  first_observed_fiscal_year integer [null, note: '표본 최초 관찰 사업연도. 실제 진입연도 아님']
+  review_status varchar [not null, note: 'approved만 후보 사용. 전체 상태 집합/길이 미정']
+  is_active boolean [not null, note: '사례 활성 여부']
+  indexes {
+    company_id [type: btree]
+    (company_id, case_key) [unique]
+  }
+  Note: 'industry_radar: 여러 연도의 반복 관찰을 묶는 사업군. 하위 제품은 observation에 보존한다.'
+}
+
+Table industry_radar_caseobservation {
+  id bigint [pk, increment, not null, note: 'BigAutoField 관찰 PK']
+  case_id bigint [not null, note: '사례 FK, Django PROTECT']
+  report_id bigint [not null, note: '근거 공시 FK, Django PROTECT. 사례와 회사 일치 검증']
+  event_key varchar [not null, note: '사건 정규 키. 길이 미정']
+  product_label varchar [not null, note: '하위 제품명. 길이 미정']
+  change_kind varchar [not null, note: 'new / progress / expansion / withdrawal / restatement. 길이 미정']
+  stage varchar [not null, note: 'planned / research / development / commercialized / production_supply / revenue_generating / expanding / withdrawn / unknown. 길이 미정']
+  event_date jsonb [null, note: '실제 사건 부분 날짜 {value,precision:day/month/year}']
+  planned_production_date jsonb [null, note: '미래 양산 계획 부분 날짜. 실제 사건일과 구분']
+  order_received boolean [null, note: '수주 확인. 불명 NULL, 명시적 부정만 false']
+  production_confirmed boolean [null, note: '양산 명시 근거 확인. 불명 NULL']
+  revenue_confirmed boolean [null, note: '해당 제품 매출 명시 근거 확인. 불명 NULL']
+  summary text [not null, note: '관찰 주장 요약']
+  evidence jsonb [not null, note: 'source_block_id/hash/start/end/quote/claim_key의 array. SQL FK 아님']
+  validation jsonb [not null, note: '검사/검토 이력, pending_proposal/history/출처 processing_key']
+  review_status varchar [not null, note: '의미 승인 상태. 전체 상태 집합/길이 미정']
+  reviewed_by_id integer [null, note: 'Django 기본 User 검토자 FK. on_delete 미정']
+  reviewed_at timestamptz [null, note: '의미 검토 시점']
+  indexes {
+    case_id [type: btree]
+    report_id [type: btree]
+    reviewed_by_id [type: btree]
+    (case_id, report_id, event_key) [unique]
+    (case_id, report_id, event_date) [type: btree, note: 'ERD의 case/report/date 대응. 부분 날짜 정렬 표현식은 미정']
+  }
+  Note: 'industry_radar: 공시별 사건 관찰 이력. 반복 사건은 표시 시 묶고 자동 덮어쓰기/미래 계획의 자동 승급을 금지한다.'
+}
+
+Table industry_radar_documentchunk {
+  id bigint [pk, increment, not null, note: 'BigAutoField 검색 청크 PK']
+  report_id bigint [not null, note: '보고서 FK, Django PROTECT']
+  parser_version varchar [not null, note: '부모 블록 파서 버전. 길이 미정']
+  chunking_version varchar [not null, note: '청킹 규칙 버전. 길이 미정']
+  chunk_index integer [not null, note: '버전 세트 내 청크 순서']
+  processing_key varchar(64) [not null, note: '입력/파서/청킹/임베딩 모델 fingerprint']
+  text text [not null, note: '검색용 텍스트, 긴 표 헤더/단위 반복 보존']
+  source_spans jsonb [not null, note: '부모 블록 ID 및 offset array. SQL FK 아님']
+  section_path jsonb [not null, note: '절 경로 array']
+  embedding vector(1536) [null, note: 'RAG 검색용 벡터. 기업 유사도 벡터와 용도 구분']
+  embedding_model varchar [not null, note: 'text-embedding-3-small. 길이 미정']
+  embedding_dimensions integer [not null, note: '1536 강제 검증']
+  input_sha256 varchar(64) [not null, note: '입력 해시, 재실행 판단']
+  is_active boolean [not null, note: '현재 검색 세트 활성 여부. 보고서별 active processing_key 하나']
+  created_at timestamptz [not null, note: '청크 생성 시점 UTC']
+  indexes {
+    report_id [type: btree]
+    (report_id, processing_key, chunk_index) [unique]
+    (report_id, is_active) [type: btree]
+  }
+  Note: 'industry_radar: 버전 필터를 강제한 RAG 검색 단위. ready 블록만 참조, exact cosine 검색부터 시작.'
+}
+
+Table auth_user {
+  id integer [pk, increment, not null, note: 'Django 기본 User의 AutoField, 도메인 bigint와 구분']
+  password varchar(128) [not null, note: 'Django 비밀번호 해시. 원문 금지']
+  last_login timestamptz [null, note: '마지막 로그인 시점']
+  is_superuser boolean [not null, default: false, note: '모든 권한 보유 여부']
+  username varchar(150) [not null, unique, note: '기본 로그인 식별자, Django validator 적용']
+  first_name varchar(150) [not null, note: '기본 User 필드, blank 허용']
+  last_name varchar(150) [not null, note: '기본 User 필드, blank 허용']
+  email varchar(254) [not null, note: '선택 입력(blank), UNIQUE 아님. 이메일 로그인 없음']
+  is_staff boolean [not null, default: false, note: '관리 사이트 접근 자격']
+  is_active boolean [not null, default: true, note: '사용자 활성 여부']
+  date_joined timestamptz [not null, note: '가입 시점. Django timezone.now 기본값']
+  Note: 'Django 기본 auth.User 재사용. custom User 도입/기존 migration 교체 없음.'
+}
+
+Table auth_group {
+  id integer [pk, increment, not null, note: '기본 그룹 PK AutoField']
+  name varchar(150) [not null, unique, note: '권한 그룹 이름']
+  Note: 'Django auth 기본 권한 그룹, 새 도메인 모델 아님.'
+}
+
+Table django_content_type {
+  id integer [pk, increment, not null, note: '기본 ContentType PK AutoField']
+  app_label varchar(100) [not null, note: 'Django 앱 라벨']
+  model varchar(100) [not null, note: 'Django 모델 이름']
+  indexes { (app_label, model) [unique] }
+  Note: '기존 contenttypes 기반 모델 식별 정보.'
+}
+
+Table auth_permission {
+  id integer [pk, increment, not null, note: '기본 권한 PK AutoField']
+  name varchar(255) [not null, note: '권한 표시명']
+  content_type_id integer [not null, note: '대상 모델 FK, Django CASCADE']
+  codename varchar(100) [not null, note: '권한 코드']
+  indexes {
+    content_type_id [type: btree]
+    (content_type_id, codename) [unique]
+  }
+  Note: 'Django auth 기본 모델 권한.'
+}
+
+Table auth_user_groups {
+  id integer [pk, increment, not null, note: '기본 auth 자동 중간 테이블 PK AutoField']
+  user_id integer [not null, note: 'User FK, Django CASCADE']
+  group_id integer [not null, note: 'Group FK, Django CASCADE']
+  indexes {
+    user_id [type: btree]
+    group_id [type: btree]
+    (user_id, group_id) [unique]
+  }
+  Note: 'User.groups M:N의 Django 자동 중간 테이블.'
+}
+
+Table auth_user_user_permissions {
+  id integer [pk, increment, not null, note: '기본 auth 자동 중간 테이블 PK AutoField']
+  user_id integer [not null, note: 'User FK, Django CASCADE']
+  permission_id integer [not null, note: 'Permission FK, Django CASCADE']
+  indexes {
+    user_id [type: btree]
+    permission_id [type: btree]
+    (user_id, permission_id) [unique]
+  }
+  Note: 'User.user_permissions M:N의 Django 자동 중간 테이블.'
+}
+
+Table auth_group_permissions {
+  id integer [pk, increment, not null, note: '기본 auth 자동 중간 테이블 PK AutoField']
+  group_id integer [not null, note: 'Group FK, Django CASCADE']
+  permission_id integer [not null, note: 'Permission FK, Django CASCADE']
+  indexes {
+    group_id [type: btree]
+    permission_id [type: btree]
+    (group_id, permission_id) [unique]
+  }
+  Note: 'Group.permissions M:N의 Django 자동 중간 테이블.'
+}
+
+Table django_session {
+  session_key varchar(40) [pk, not null, note: 'Django 세션 키']
+  session_data text [not null, note: '인코딩/서명된 세션 내용. User FK 컬럼은 없음']
+  expire_date timestamptz [not null, note: '세션 만료 시점']
+  indexes { expire_date [type: btree] }
+  Note: '승인 후 추가 예정인 Django DB 세션. 사용자 식별은 세션 payload에 보존하며 User FK를 만들지 않는다.'
+}
+
+Ref: industry_radar_businessreport.company_id > companies_company.id [delete: no action]
+Ref: industry_radar_businessreport.supersedes_id > industry_radar_businessreport.id [delete: no action]
+Ref: industry_radar_sourceblock.report_id > industry_radar_businessreport.id [delete: no action]
+Ref: industry_radar_companysnapshot.report_id > industry_radar_businessreport.id [delete: no action]
+Ref: industry_radar_companysnapshot.reviewed_by_id > auth_user.id [delete: no action]
+Ref: industry_radar_businesscase.company_id > companies_company.id [delete: no action]
+Ref: industry_radar_caseobservation.case_id > industry_radar_businesscase.id [delete: no action]
+Ref: industry_radar_caseobservation.report_id > industry_radar_businessreport.id [delete: no action]
+Ref: industry_radar_caseobservation.reviewed_by_id > auth_user.id [delete: no action]
+Ref: industry_radar_documentchunk.report_id > industry_radar_businessreport.id [delete: no action]
+Ref: auth_permission.content_type_id > django_content_type.id [delete: no action]
+Ref: auth_user_groups.user_id > auth_user.id [delete: no action]
+Ref: auth_user_groups.group_id > auth_group.id [delete: no action]
+Ref: auth_user_user_permissions.user_id > auth_user.id [delete: no action]
+Ref: auth_user_user_permissions.permission_id > auth_permission.id [delete: no action]
+Ref: auth_group_permissions.group_id > auth_group.id [delete: no action]
+Ref: auth_group_permissions.permission_id > auth_permission.id [delete: no action]
+
+TableGroup domain_models {
+  companies_company
+  industry_radar_businessreport
+  industry_radar_sourceblock
+  industry_radar_companysnapshot
+  industry_radar_businesscase
+  industry_radar_caseobservation
+  industry_radar_documentchunk
+}
+
+TableGroup django_auth_and_sessions {
+  auth_user
+  auth_group
+  django_content_type
+  auth_permission
+  auth_user_groups
+  auth_user_user_permissions
+  auth_group_permissions
+  django_session
+}

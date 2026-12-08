@@ -1,0 +1,2403 @@
+# OpenAPI 3.0.3 — 설계 검토용. 실행 가능한 API 구현이 아닙니다.
+openapi: "3.0.3"
+info:
+  title: "INDUSTRY RADAR MVP API"
+  version: "1.0.0-design-review"
+  description: "팀 승인 전 설계 명세. 실제 API/모델/마이그레이션은 미구현. API.md 기반 15 operations. ERD.md는 저장 설계, API.md는 HTTP 계약 기준. 미정/불일치는 OPENAPI_REVIEW.md 및 x-design-review에 기록. 예시 id/점수/공시/토큰은 계약 검토용이며 실제 응답이나 로그인 비밀값이 아님. 모든 POST는 CSRF 및 UTF-8 JSON body 최대 32KiB. 날짜는 ISO-8601, as_of는 KST 날짜 inclusive. 기본 User/Session 인증이며 JWT 없음. 서버 URL / 는 문서 호스트 기준 상대 경로로, 현재 실행 가능한 서버를 뜻하지 않는다."
+servers:
+  -
+    url: "/"
+    description: "향후 Vue와 /api를 같은 origin으로 제공. Swagger Editor에서는 시각 검토용."
+tags:
+  -
+    name: "accounts"
+    description: "기본 User/세션/CSRF 인증."
+  -
+    name: "companies"
+    description: "기업 원장 검색/현재 기본정보."
+  -
+    name: "industry_radar"
+    description: "보고서/타임라인/사례/원문 근거/선택 범위 RAG. 기업 하위 URL도 이 앱 책임."
+  -
+    name: "benchmark"
+    description: "승인 특징 기반 현재·과거 유사도/신사업 후보 계산. 결과 저장 모델 없음."
+security: []
+paths:
+  "/api/accounts/csrf/":
+    get:
+      tags:
+        - "accounts"
+      operationId: "accounts_csrf_retrieve"
+      summary: "CSRF 초기화"
+      description: "인증 불필요. CSRF cookie와 마스킹 토큰을 반환한다. query/body 없음."
+      security: []
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CsrfResponse"
+              examples:
+                success:
+                  value:
+                    csrf_token: "<masked-csrf-token>"
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/CsrfCookie"
+  "/api/accounts/signup/":
+    post:
+      tags:
+        - "accounts"
+      operationId: "accounts_signup_create"
+      summary: "회원가입"
+      description: "익명 POST에도 csrf_protect 강제. email만 선택. 중복 username/암호 불일치 400. 성공 후 자동 로그인하지 않음."
+      security: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+            examples:
+              request:
+                value:
+                  username: "radar_member"
+                  password: "<example-password>"
+                  password_confirm: "<example-password>"
+                  email: "member@example.com"
+      responses:
+        "201":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                success:
+                  value:
+                    user:
+                      id: 1
+                      username: "radar_member"
+                      email: "member@example.com"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/api/accounts/login/":
+    post:
+      tags:
+        - "accounts"
+      operationId: "accounts_login_create"
+      summary: "세션 로그인"
+      description: "익명 POST에도 CSRF 필요. username 인증, 자격 불일치는 사용자 존재 여부를 구분하지 않는 401. 로그인 후 회전 CSRF 토큰을 갱신한다."
+      security: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            examples:
+              request:
+                value:
+                  username: "radar_member"
+                  password: "<사용자가 입력>"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+              examples:
+                success:
+                  value:
+                    user:
+                      id: 1
+                      username: "radar_member"
+                      email: "member@example.com"
+                    csrf_token: "<rotated-masked-token>"
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/LoginCookies"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/api/accounts/logout/":
+    post:
+      tags:
+        - "accounts"
+      operationId: "accounts_logout_create"
+      summary: "세션 로그아웃"
+      description: "로그인/CSRF 필수. body {}. 세션 종료 후 다음 POST 전에 csrf bootstrap을 다시 실행한다."
+      security:
+        -
+          sessionAuth: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+            examples:
+              request:
+                value: {}
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+              examples:
+                success:
+                  value:
+                    detail: "로그아웃되었습니다."
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/LogoutCookie"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/api/accounts/me/":
+    get:
+      tags:
+        - "accounts"
+      operationId: "accounts_me_retrieve"
+      summary: "현재 사용자"
+      description: "세션 복원용 사용자 store. query/body 없음. 익명 401."
+      security:
+        -
+          sessionAuth: []
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                success:
+                  value:
+                    user:
+                      id: 1
+                      username: "radar_member"
+                      email: "member@example.com"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  "/api/companies/":
+    get:
+      tags:
+        - "companies"
+      operationId: "companies_list"
+      summary: "기업 검색"
+      description: "분석 미지원 기업도 검색 가능. q는 이름/종목코드 부분 일치, corp_code 정확 일치. name/corp_code 오름차순. 요청 안에서 즉석 수집하지 않음."
+      security: []
+      parameters:
+        -
+          name: "q"
+          in: "query"
+          required: false
+          description: "선택 검색어. 생략/빈 문자열 허용."
+          schema:
+            type: "string"
+            description: "검색어."
+            minLength: 0
+            maxLength: 100
+        -
+          name: "supported_only"
+          in: "query"
+          required: false
+          description: "분석 지원 대상 필터."
+          schema:
+            type: "boolean"
+            description: "분석 지원 기업만."
+            default: false
+        -
+          $ref: "#/components/parameters/Page"
+        -
+          $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CompanyPage"
+              examples:
+                success:
+                  value:
+                    count: 1
+                    next: null
+                    previous: null
+                    results:
+                      -
+                        id: 2
+                        corp_code: "00106623"
+                        name: "현대위아"
+                        stock_code: "011210"
+                        industry_code: "303"
+                        is_supported: true
+                        analysis_status: "ready"
+                        available_years:
+                          - 2023
+                          - 2024
+                          - 2025
+                empty:
+                  value:
+                    count: 0
+                    next: null
+                    previous: null
+                    results: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  "/api/companies/{id}/":
+    get:
+      tags:
+        - "companies"
+      operationId: "companies_retrieve"
+      summary: "기업 기본정보"
+      description: "기업 없으면 404. 분석 미준비여도 원장 기본정보는 200. body 없음."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/CompanyId"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CompanyDetail"
+              examples:
+                success:
+                  value:
+                    id: 2
+                    corp_code: "00106623"
+                    name: "현대위아"
+                    stock_code: "011210"
+                    industry_code: "303"
+                    profile:
+                      corp_name_eng: "HYUNDAI WIA"
+                      acc_mt: "12"
+                    profile_fetched_at: "2026-12-07T09:00:00Z"
+                    is_supported: true
+                    analysis_status: "ready"
+                    available_years:
+                      - 2023
+                      - 2024
+                      - 2025
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/api/companies/{id}/reports/":
+    get:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_company_reports_list"
+      summary: "기업 보고서 버전 목록"
+      description: "기본은 연도별 cutoff 유효본. include_versions=true이면 cutoff 내 모든 공개 버전과 selected. fiscal_year/filed_at 내림차순. 과거 버전 없으면 최신 정정본으로 몰래 대체하지 않음."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/CompanyId"
+        -
+          name: "year"
+          in: "query"
+          required: false
+          description: "선택 사업연도."
+          schema:
+            $ref: "#/components/schemas/FiscalYear"
+        -
+          $ref: "#/components/parameters/AsOf"
+        -
+          name: "include_versions"
+          in: "query"
+          required: false
+          description: "공개된 공시 버전 포함 여부."
+          schema:
+            type: "boolean"
+            description: "버전 포함 여부."
+            default: false
+        -
+          $ref: "#/components/parameters/Page"
+        -
+          $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ReportPage"
+              examples:
+                success:
+                  value:
+                    count: 1
+                    next: null
+                    previous: null
+                    results:
+                      -
+                        id: 20
+                        fiscal_year: 2025
+                        period_end: "2025-12-31"
+                        rcept_no: "20260317000785"
+                        filed_at: "2026-03-17T00:00:00+09:00"
+                        filed_at_precision: "date"
+                        is_correction: false
+                        selected: true
+                        analysis_state: "ready"
+                        source_url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"
+                empty:
+                  value:
+                    count: 0
+                    next: null
+                    previous: null
+                    results: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/api/companies/{id}/changes/":
+    get:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_company_changes_list"
+      summary: "사업 변화 타임라인"
+      description: "승인 관찰만 사용하고 반복 사건을 묶음. 사건 구간 시작→최초 관찰 공개일→id. 불명 날짜는 공시일로 정렬하되 event_date=null. from_year<=to_year, case 소유 기업 일치. 정정 처리 중 409."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/CompanyId"
+        -
+          name: "from_year"
+          in: "query"
+          required: false
+          description: "생략 시 지원 범위 시작 사업연도."
+          schema:
+            $ref: "#/components/schemas/FiscalYear"
+        -
+          name: "to_year"
+          in: "query"
+          required: false
+          description: "생략 시 지원 범위 끝 사업연도. 역전 불가."
+          schema:
+            $ref: "#/components/schemas/FiscalYear"
+        -
+          $ref: "#/components/parameters/AsOf"
+        -
+          name: "case_id"
+          in: "query"
+          required: false
+          description: "선택 사례. 요청 기업 소유여야 함."
+          schema:
+            $ref: "#/components/schemas/DomainId"
+        -
+          $ref: "#/components/parameters/Page"
+        -
+          $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ChangePage"
+              examples:
+                success:
+                  value:
+                    count: 1
+                    next: null
+                    previous: null
+                    results:
+                      -
+                        case_id: 8
+                        event_key: "hvac-pv5-production"
+                        title: "공조시스템 양산"
+                        stage: "production_supply"
+                        event_date:
+                          value: "2025-07"
+                          precision: "month"
+                        observed_fiscal_year: 2025
+                        observed_at: "2026-03-17T00:00:00+09:00"
+                        order_received: null
+                        production_confirmed: true
+                        revenue_confirmed: null
+                        evidence:
+                          -
+                            source_block_id: 501
+                            quote: "2025년 7월부터 PV5 차종에 탑재되어 양산을 시작하였습니다."
+                            rcept_no: "20260317000785"
+                            fiscal_year: 2025
+                            section_path:
+                              - "II. 사업의 내용"
+                              - "7. 기타 참고사항"
+                            source_url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"
+                        supporting_report_ids:
+                          - 20
+                empty:
+                  value:
+                    count: 0
+                    next: null
+                    previous: null
+                    results: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/api/companies/{id}/cases/":
+    get:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_company_cases_list"
+      summary: "기업 확장 사례 목록"
+      description: "최신 승인 관찰 공개일 내림차순/case_key 오름차순. 사례 없음은 빈 목록. revenue_confirmed는 사업군 일부 제품 근거로 해석."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/CompanyId"
+        -
+          $ref: "#/components/parameters/AsOf"
+        -
+          name: "stage"
+          in: "query"
+          required: false
+          description: "선택 사업 추진 단계."
+          schema:
+            $ref: "#/components/schemas/Stage"
+        -
+          $ref: "#/components/parameters/Page"
+        -
+          $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CasePage"
+              examples:
+                success:
+                  value:
+                    count: 1
+                    next: null
+                    previous: null
+                    results:
+                      -
+                        id: 8
+                        company_id: 2
+                        case_key: "thermal-management"
+                        title: "열관리 사업 확장"
+                        first_observed_fiscal_year: 2023
+                        first_event_date: null
+                        latest_stage: "production_supply"
+                        revenue_confirmed: true
+                        detail_url: "/api/radar/cases/8/"
+                empty:
+                  value:
+                    count: 0
+                    next: null
+                    previous: null
+                    results: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/api/radar/cases/{id}/":
+    get:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_cases_retrieve"
+      summary: "사업 확장 사례 상세"
+      description: "미승인/없는 사례 404, 기준일 자료 없음 409. API 예시의 관찰 축약 형태를 보존했으며 changes와 구조 통일 여부는 OPENAPI_REVIEW.md 검토 대상."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/CaseId"
+        -
+          $ref: "#/components/parameters/AsOf"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CaseDetail"
+              examples:
+                success:
+                  value:
+                    id: 8
+                    company_id: 2
+                    company_name: "현대위아"
+                    case_key: "thermal-management"
+                    title: "열관리 사업 확장"
+                    existing_business: "자동차 부품·엔진·모듈"
+                    expansion_business: "냉각수 모듈·공조시스템"
+                    first_observed_fiscal_year: 2023
+                    first_event_date: null
+                    subject:
+                      kind: "issuer"
+                      name: "현대위아"
+                      corp_code: "00106623"
+                    observations:
+                      -
+                        product_label: "PV5 공조시스템"
+                        stage: "production_supply"
+                        event_date:
+                          value: "2025-07"
+                          precision: "month"
+                        revenue_confirmed: null
+                        evidence:
+                          -
+                            source_block_id: 501
+                            quote: "2025년 7월부터 PV5 차종에 탑재되어 양산을 시작하였습니다."
+                            rcept_no: "20260317000785"
+                            fiscal_year: 2025
+                            section_path:
+                              - "II. 사업의 내용"
+                              - "7. 기타 참고사항"
+                            source_url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/api/radar/evidence/{id}/":
+    get:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_evidence_retrieve"
+      summary: "공시 원문 조각 조회"
+      description: "id=SourceBlock PK. start/end 둘 다 지정하거나 둘 다 생략. Unicode code point [start,end), 범위 밖/음수 400. 최대 20000자. quarantined/비공개 404. 과거 정정 전 근거도 버전 상태와 함께 대조 가능. 긴 블록의 인자 생략 시 전체/첫 조각 중 무엇을 반환할지는 미정."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/EvidenceId"
+        -
+          name: "start"
+          in: "query"
+          required: false
+          description: "end와 함께 지정. 서버 검증."
+          schema:
+            type: "integer"
+            description: "포함 시작 offset."
+            minimum: 0
+        -
+          name: "end"
+          in: "query"
+          required: false
+          description: "start와 함께 지정. end>=start, end<=total_length, 구간<=20000. 빈 구간 허용 여부 미정."
+          schema:
+            type: "integer"
+            description: "제외 끝 offset."
+            minimum: 0
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EvidenceFragment"
+              examples:
+                success:
+                  value:
+                    source_block_id: 501
+                    company_id: 2
+                    company_name: "현대위아"
+                    fiscal_year: 2025
+                    rcept_no: "20260317000785"
+                    section_path:
+                      - "II. 사업의 내용"
+                      - "7. 기타 참고사항"
+                    kind: "paragraph"
+                    text: "요청한 원문 구간"
+                    start: 0
+                    end: 9
+                    total_length: 9
+                    next_start: null
+                    is_superseded: false
+                    source_url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/api/benchmark/similar/":
+    post:
+      tags:
+        - "benchmark"
+      operationId: "benchmark_similar_create"
+      summary: "현재·과거 유사 기업 계산"
+      description: "로그인/CSRF 필수. 저장된 승인 특징의 exact raw cosine [-1,1]. current는 같은 사업연도, historical은 후보 연도<reference_year. 자기 제외/기업 중복 제거. 빈 후보 200+warning, 쿼리 입력 부족 409. 온라인 수집/LLM 재추출 없음."
+      security:
+        -
+          sessionAuth: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/SimilarRequest"
+            examples:
+              request:
+                value:
+                  company_id: 1
+                  mode: "historical"
+                  reference_year: 2025
+                  as_of: "2026-12-07"
+                  limit: 5
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SimilarResponse"
+              examples:
+                success:
+                  value:
+                    query:
+                      company_id: 1
+                      reference_year: 2025
+                      rcept_no: "20260309001878"
+                      mode: "historical"
+                      as_of: "2026-12-07"
+                    algorithm_version: "cosine-business-product-v1"
+                    embedding_model: "text-embedding-3-small"
+                    dimensions: 1536
+                    eligible_company_count: 4
+                    results:
+                      -
+                        company_id: 2
+                        name: "현대위아"
+                        matched_year: 2024
+                        matched_report_id: 19
+                        rcept_no: "20250313000158"
+                        similarity_score: 0.7162
+                        reason:
+                          kind: "shared_approved_features"
+                          shared_tags:
+                            - "자동차 모듈"
+                          technical_transferability: "unknown"
+                          query_source_block_ids:
+                            - 301
+                          candidate_source_block_ids:
+                            - 451
+                    excluded:
+                      -
+                        code: "snapshot_not_approved"
+                        count: 1
+                    warnings:
+                      -
+                        code: "small_sample"
+                        message: "작은 표본의 비교 결과입니다."
+                no_eligible_candidates:
+                  value:
+                    query:
+                      company_id: 1
+                      reference_year: 2025
+                      rcept_no: "20260309001878"
+                      mode: "historical"
+                      as_of: "2026-12-07"
+                    algorithm_version: "cosine-business-product-v1"
+                    embedding_model: "text-embedding-3-small"
+                    dimensions: 1536
+                    eligible_company_count: 0
+                    results: []
+                    excluded:
+                      -
+                        code: "snapshot_not_approved"
+                        count: 1
+                    warnings:
+                      -
+                        code: "no_eligible_candidates"
+                        message: "적격 비교 기업이 없습니다."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/api/benchmark/recommendations/":
+    post:
+      tags:
+        - "benchmark"
+      operationId: "benchmark_recommendations_create"
+      summary: "신사업 검토 후보 계산"
+      description: "로그인/CSRF 필수. 유사 기업 이후 승인 사례를 분야별로 묶음. 기진출 제외, 신규성 불명은 unknown. 실제 사건 시점도 검증. similarity_score는 기업 유사도이며 사례 성공 확률 아님. 적격 사례 없음은 200 빈 결과+warning."
+      security:
+        -
+          sessionAuth: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RecommendationRequest"
+            examples:
+              request:
+                value:
+                  company_id: 1
+                  mode: "historical"
+                  reference_year: 2025
+                  as_of: "2026-12-07"
+                  limit: 5
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+              examples:
+                success:
+                  value:
+                    query:
+                      company_id: 1
+                      reference_year: 2025
+                      as_of: "2026-12-07"
+                      mode: "historical"
+                    algorithm_version: "case-candidates-v1"
+                    results:
+                      -
+                        expansion_tag: "thermal-management"
+                        title: "열관리 확장 사례 검토"
+                        novelty: "unknown"
+                        similarity_score: 0.7162
+                        supporting_cases:
+                          -
+                            case_id: 8
+                            company_id: 2
+                            matched_year: 2024
+                            latest_stage: "production_supply"
+                            technical_relation: "unknown"
+                            detail_url: "/api/radar/cases/8/"
+                        caution: "양산 근거는 있으나 자사 신규성과 기술 전이 가능성은 확인이 필요합니다."
+                    excluded_existing_business_count: 0
+                    warnings:
+                      -
+                        code: "novelty_unverified"
+                        message: "자사 신규성 확인이 필요합니다."
+                no_supported_cases:
+                  value:
+                    query:
+                      company_id: 1
+                      reference_year: 2025
+                      as_of: "2026-12-07"
+                      mode: "historical"
+                    algorithm_version: "case-candidates-v1"
+                    results: []
+                    excluded_existing_business_count: 0
+                    warnings:
+                      -
+                        code: "no_supported_cases"
+                        message: "근거가 승인된 이후 사례가 없습니다."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/api/radar/chat/":
+    post:
+      tags:
+        - "industry_radar"
+      operationId: "industry_radar_chat_create"
+      summary: "선택 범위 RAG 질문"
+      description: "로그인/CSRF 필수. company/years/as_of 및 선택 case 소유 기업 검증. 선택 범위를 자동 확장하지 않음. section-split 하이브리드 RRF/부모 블록/Top5. 허용 ID와 실제 제공 quote만 인용. 자료/검색 결과 0이면 답변 LLM 호출 없이 200 unknown. 공급자 오류는 503/504, 인용 실패는 502로 구분."
+      security:
+        -
+          sessionAuth: []
+      x-max-request-body-bytes: 32768
+      parameters:
+        -
+          $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        description: "JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증."
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RagRequest"
+            examples:
+              request:
+                value:
+                  company_id: 2
+                  years:
+                    - 2025
+                  case_id: 8
+                  question: "공조시스템은 언제 양산을 시작했나요?"
+                  as_of: "2026-12-07"
+      responses:
+        "200":
+          description: "성공"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RagResponse"
+              examples:
+                success:
+                  value:
+                    answer: "2025년 7월부터 PV5에 탑재되어 양산을 시작했습니다."
+                    unknown: false
+                    scope:
+                      company_id: 2
+                      years:
+                        - 2025
+                      case_id: 8
+                      as_of: "2026-12-07"
+                    citations:
+                      -
+                        source_block_id: 501
+                        quote: "2025년 7월부터 PV5 차종에 탑재되어 양산을 시작하였습니다."
+                        rcept_no: "20260317000785"
+                        fiscal_year: 2025
+                        section_path:
+                          - "II. 사업의 내용"
+                          - "7. 기타 참고사항"
+                        source_url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"
+                    retrieval:
+                      strategy: "section-split-hybrid-rrf-v1"
+                      top_k: 5
+                      returned_chunks: 3
+                    request_id: "example-request-id"
+                unknown:
+                  value:
+                    answer: "선택한 공시에서 확인할 수 없습니다."
+                    unknown: true
+                    scope:
+                      company_id: 2
+                      years:
+                        - 2025
+                      case_id: 8
+                      as_of: "2026-12-07"
+                    citations: []
+                    retrieval:
+                      strategy: "section-split-hybrid-rrf-v1"
+                      top_k: 5
+                      returned_chunks: 0
+                    request_id: "example-request-id"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+components:
+  securitySchemes:
+    sessionAuth:
+      type: "apiKey"
+      in: "cookie"
+      name: "sessionid"
+      description: "Django 기본 DB Session cookie. HttpOnly, 로그인 성공 시 설정. 기본 이름이며 향후 실제 설정과 비교. CSRF를 대신하지 않는다. Swagger Editor의 Authorize가 브라우저 cookie를 임의 설정하거나 cross-origin CSRF 실행을 보장하지 않는다."
+  parameters:
+    CompanyId:
+      name: "id"
+      in: "path"
+      required: true
+      description: "Company PK. corp_code와 혼용하지 않는다."
+      schema:
+        $ref: "#/components/schemas/DomainId"
+    CaseId:
+      name: "id"
+      in: "path"
+      required: true
+      description: "BusinessCase PK."
+      schema:
+        $ref: "#/components/schemas/DomainId"
+    EvidenceId:
+      name: "id"
+      in: "path"
+      required: true
+      description: "SourceBlock PK. DocumentChunk PK가 아니다."
+      schema:
+        $ref: "#/components/schemas/DomainId"
+    Page:
+      name: "page"
+      in: "query"
+      required: false
+      description: "페이지 번호."
+      schema:
+        type: "integer"
+        description: "페이지 번호."
+        minimum: 1
+        default: 1
+    PageSize:
+      name: "page_size"
+      in: "query"
+      required: false
+      description: "페이지 크기. 최대 50."
+      schema:
+        type: "integer"
+        description: "페이지 크기."
+        minimum: 1
+        maximum: 50
+        default: 20
+    AsOf:
+      name: "as_of"
+      in: "query"
+      required: false
+      description: "공시 공개일 상한. KST 날짜 inclusive, 생략 시 현재 KST 날짜, 미래는 400."
+      schema:
+        $ref: "#/components/schemas/AsOf"
+    CsrfHeader:
+      name: "X-CSRFToken"
+      in: "header"
+      required: true
+      description: "GET csrf로 받은 마스킹 토큰. 브라우저는 대응 CSRF cookie도 함께 전송. 로그인 후 회전 토큰으로 갱신. CSRF는 로그인 인증 수단이 아니다."
+      schema:
+        type: "string"
+        description: "CSRF 토큰."
+      example: "<masked-csrf-token>"
+  headers:
+    CsrfCookie:
+      description: "CSRF cookie 설정. 기본 cookie 이름 csrftoken, 비밀값 예시를 제공하지 않음. 여러 Set-Cookie는 실제 응답에서 각각 전송."
+      schema:
+        type: "string"
+    LoginCookies:
+      description: "HttpOnly sessionid cookie 및 회전한 csrftoken cookie. Secure/SameSite/만료 정책은 배포·인증 MR에서 검증."
+      schema:
+        type: "string"
+    LogoutCookie:
+      description: "sessionid cookie 만료로 세션 종료."
+      schema:
+        type: "string"
+  schemas:
+    DomainId:
+      type: "integer"
+      description: "도메인 PK/FK. BigAutoField에 대응하는 양의 정수. JSON 숫자 유지."
+      format: "int64"
+      minimum: 1
+    UserId:
+      type: "integer"
+      description: "Django 기본 User AutoField PK. 도메인 bigint와 구분."
+      format: "int32"
+      minimum: 1
+    FiscalYear:
+      type: "integer"
+      description: "접수연도가 아닌 사업연도. 저장 타입은 PositiveSmallInteger."
+      minimum: 0
+      maximum: 32767
+    CorpCode:
+      type: "string"
+      description: "선행 0을 보존하는 DART 기업코드."
+      pattern: "^\\d{8}$"
+      minLength: 8
+      maxLength: 8
+      example: "00106623"
+    ReceiptNumber:
+      type: "string"
+      description: "선행 0을 보존하는 공시 버전 접수번호."
+      pattern: "^\\d{14}$"
+      minLength: 14
+      maxLength: 14
+      example: "20260317000785"
+    AsOf:
+      type: "string"
+      description: "KST 날짜 inclusive. 생략 시 서버의 현재 KST 날짜. 미래 날짜는 400. 고정 default를 두지 않는다."
+      format: "date"
+      x-server-default: "현재 KST 날짜"
+      x-semantic-validation: "as_of <= 서버 현재 KST 날짜"
+    Stage:
+      type: "string"
+      description: "사건 단계. 단조 증가 서열/성공 확률이 아니며 수주만으로 양산/매출로 승급하지 않는다."
+      enum:
+        - "planned"
+        - "research"
+        - "development"
+        - "commercialized"
+        - "production_supply"
+        - "revenue_generating"
+        - "expanding"
+        - "withdrawn"
+        - "unknown"
+    AnalysisState:
+      type: "string"
+      description: "BusinessReport 분석 처리 상태."
+      enum:
+        - "pending"
+        - "processing"
+        - "ready"
+        - "failed"
+    PartialDate:
+      type: "object"
+      description: "전체 null이면 불명. day=YYYY-MM-DD, month=YYYY-MM, year=YYYY. 길이/실재 날짜 및 두 값의 대응은 서비스 검증."
+      properties:
+        value:
+          type: "string"
+          description: "precision에 대응하는 ISO 부분 날짜. month를 임의의 첫날로 바꾸지 않는다."
+          pattern: "^\\d{4}(-\\d{2}(-\\d{2})?)?$"
+        precision:
+          type: "string"
+          description: "사건 날짜 정밀도."
+          enum:
+            - "day"
+            - "month"
+            - "year"
+      required:
+        - "value"
+        - "precision"
+      additionalProperties: false
+      nullable: true
+    NullableFact:
+      type: "boolean"
+      description: "불명은 null, 명시적인 부정 근거가 있을 때만 false."
+      nullable: true
+    Warning:
+      type: "object"
+      description: ""
+      properties:
+        code:
+          type: "string"
+          description: "기계 판독용 주의 코드. 전체 값 목록은 미확정."
+        message:
+          type: "string"
+          description: "사용자용 주의 문구."
+      required:
+        - "code"
+        - "message"
+    Exclusion:
+      type: "object"
+      description: ""
+      properties:
+        code:
+          type: "string"
+          description: "제외 사유 코드. 전체 값 목록은 미확정."
+        count:
+          type: "integer"
+          description: "해당 사유 제외 건수."
+          minimum: 0
+      required:
+        - "code"
+        - "count"
+    ErrorResponse:
+      type: "object"
+      description: "CSRF middleware 및 DRF 예외에도 동일 JSON 외피를 적용할 예정."
+      properties:
+        error:
+          type: "object"
+          description: ""
+          properties:
+            code:
+              type: "string"
+              description: "오류 코드. API.md의 코드는 예시이며 닫힌 enum으로 임의 확정하지 않는다."
+            message:
+              type: "string"
+              description: "안전한 사용자 메시지. 공급자 원문 오류/키/서버 경로/사용자 존재 여부 제외."
+            fields:
+              type: "object"
+              description: "선택적 필드별 검증 오류. 필드가 없는 오류의 생략/빈 object 규칙은 검토 필요."
+              additionalProperties:
+                type: "array"
+                items:
+                  type: "string"
+                  description: "오류 메시지."
+                description: ""
+            request_id:
+              type: "string"
+              description: "서버 요청 추적 ID. 형식은 미확정."
+          required:
+            - "code"
+            - "message"
+            - "request_id"
+      required:
+        - "error"
+    User:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/UserId"
+        username:
+          type: "string"
+          description: "로그인 식별자."
+          maxLength: 150
+        email:
+          type: "string"
+          description: "선택 입력으로 빈 문자열 허용. DB NOT NULL이며 unique 아님."
+          maxLength: 254
+      required:
+        - "id"
+        - "username"
+        - "email"
+    UserResponse:
+      type: "object"
+      description: ""
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+      required:
+        - "user"
+    CsrfResponse:
+      type: "object"
+      description: ""
+      properties:
+        csrf_token:
+          type: "string"
+          description: "마스킹된 CSRF 토큰. 예시는 동작하지 않는 placeholder."
+      required:
+        - "csrf_token"
+    LoginResponse:
+      type: "object"
+      description: ""
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        csrf_token:
+          type: "string"
+          description: "로그인 때 회전한 새 CSRF 토큰."
+      required:
+        - "user"
+        - "csrf_token"
+    LogoutResponse:
+      type: "object"
+      description: ""
+      properties:
+        detail:
+          type: "string"
+          description: "로그아웃 완료 메시지."
+      required:
+        - "detail"
+    SignupRequest:
+      type: "object"
+      description: "email만 선택. 성공 시 자동 로그인하지 않는다. 저장 시 비밀번호 해시만 사용."
+      properties:
+        username:
+          type: "string"
+          description: "Django 기본 username validator 및 중복 검사."
+          minLength: 1
+          maxLength: 150
+        password:
+          type: "string"
+          description: "최소 8자. 숫자 전용/흔한 값/사용자 정보 유사성은 Django validator로 검사."
+          format: "password"
+          minLength: 8
+          writeOnly: true
+        password_confirm:
+          type: "string"
+          description: "password와 동일해야 한다. 두 필드 일치는 serializer 검증."
+          format: "password"
+          minLength: 8
+          writeOnly: true
+        email:
+          type: "string"
+          description: "선택. 빈 문자열 또는 유효 이메일. 기본 User 길이 254, unique 아님."
+          maxLength: 254
+      required:
+        - "username"
+        - "password"
+        - "password_confirm"
+      additionalProperties: false
+    LoginRequest:
+      type: "object"
+      description: ""
+      properties:
+        username:
+          type: "string"
+          description: "username 인증. 이메일 로그인 없음."
+          minLength: 1
+          maxLength: 150
+        password:
+          type: "string"
+          description: "사용자 입력 비밀번호. 가입용 최소 길이 규칙을 로그인에 다시 적용하지 않는다."
+          format: "password"
+          minLength: 1
+          writeOnly: true
+      required:
+        - "username"
+        - "password"
+      additionalProperties: false
+    LogoutRequest:
+      type: "object"
+      description: "빈 JSON object {}만 받는다."
+      properties: {}
+      additionalProperties: false
+    CompanySummary:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/DomainId"
+        corp_code:
+          $ref: "#/components/schemas/CorpCode"
+        name:
+          type: "string"
+          description: "기업 표시명."
+          maxLength: 200
+        stock_code:
+          type: "string"
+          description: "종목코드. 비상장은 빈 문자열 허용, null 아님."
+          maxLength: 6
+        industry_code:
+          type: "string"
+          description: "DART 원문 업종코드. 빈 문자열 허용, 자리수 임의 정규화 금지."
+          maxLength: 16
+        is_supported:
+          type: "boolean"
+          description: "분석 지원 여부. 기업 검색 가능 여부와 구분."
+        analysis_status:
+          type: "string"
+          description: "기업별 분석 상태. 예시 ready. 보고서 analysis_state의 단순 별칭으로 확정하지 않는다."
+          example: "ready"
+          x-design-review: "기업 내 연도/공시별 상태 집계 규칙 및 전체 enum 미정"
+        available_years:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FiscalYear"
+          description: "서버가 선택 가능한 사업연도 집계. 승인/벡터/정정 상태의 포함 기준 합의 필요."
+          uniqueItems: true
+      required:
+        - "id"
+        - "corp_code"
+        - "name"
+        - "stock_code"
+        - "industry_code"
+        - "is_supported"
+        - "analysis_status"
+        - "available_years"
+    CompanyDetail:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/DomainId"
+        corp_code:
+          $ref: "#/components/schemas/CorpCode"
+        name:
+          type: "string"
+          description: "기업 표시명."
+          maxLength: 200
+        stock_code:
+          type: "string"
+          description: "종목코드. 비상장은 빈 문자열 허용, null 아님."
+          maxLength: 6
+        industry_code:
+          type: "string"
+          description: "DART 원문 업종코드. 빈 문자열 허용, 자리수 임의 정규화 금지."
+          maxLength: 16
+        is_supported:
+          type: "boolean"
+          description: "분석 지원 여부. 기업 검색 가능 여부와 구분."
+        analysis_status:
+          type: "string"
+          description: "기업별 분석 상태. 예시 ready. 보고서 analysis_state의 단순 별칭으로 확정하지 않는다."
+          example: "ready"
+          x-design-review: "기업 내 연도/공시별 상태 집계 규칙 및 전체 enum 미정"
+        available_years:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FiscalYear"
+          description: "서버가 선택 가능한 사업연도 집계. 승인/벡터/정정 상태의 포함 기준 합의 필요."
+          uniqueItems: true
+        profile:
+          type: "object"
+          description: "현재 개황 JSON object. 과거 추천 특징으로 쓰지 않는다."
+          additionalProperties: true
+        profile_fetched_at:
+          type: "string"
+          description: "개황 수집 시점. 미수집이면 null."
+          format: "date-time"
+          nullable: true
+      required:
+        - "id"
+        - "corp_code"
+        - "name"
+        - "stock_code"
+        - "industry_code"
+        - "is_supported"
+        - "analysis_status"
+        - "available_years"
+        - "profile"
+        - "profile_fetched_at"
+    Report:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/DomainId"
+        fiscal_year:
+          $ref: "#/components/schemas/FiscalYear"
+        period_end:
+          type: "string"
+          description: "결산일."
+          format: "date"
+        rcept_no:
+          $ref: "#/components/schemas/ReceiptNumber"
+        filed_at:
+          type: "string"
+          description: "공시 공개 시점. timezone 포함 ISO-8601. UTC 저장/KST 표시."
+          format: "date-time"
+        filed_at_precision:
+          type: "string"
+          description: "공시 시각 정밀도. 현재 계약의 예시 값은 date. 나머지 enum은 미정."
+          example: "date"
+          x-design-review: "ERD에 보존 위치/필드가 없다. filed_at이 자정이라는 이유만으로 역추정 금지"
+        is_correction:
+          type: "boolean"
+          description: "정정 공시 여부."
+        selected:
+          type: "boolean"
+          description: "현재 요청 cutoff에서 선택된 유효 버전. 저장 필드 아님."
+        analysis_state:
+          $ref: "#/components/schemas/AnalysisState"
+        source_url:
+          type: "string"
+          description: "서버가 보고서에서 연결한 키 없는 공시 URL."
+          format: "uri"
+      required:
+        - "id"
+        - "fiscal_year"
+        - "period_end"
+        - "rcept_no"
+        - "filed_at"
+        - "filed_at_precision"
+        - "is_correction"
+        - "selected"
+        - "analysis_state"
+        - "source_url"
+    Citation:
+      type: "object"
+      description: "공개 API 인용 구조. 저장 evidence의 hash/start/end/claim_key와 다르며 메타데이터를 서버에서 보강한다."
+      properties:
+        source_block_id:
+          $ref: "#/components/schemas/DomainId"
+        quote:
+          type: "string"
+          description: "실제 허용/검색된 SourceBlock 원문 조각의 연속 부분문자열."
+        rcept_no:
+          $ref: "#/components/schemas/ReceiptNumber"
+        fiscal_year:
+          $ref: "#/components/schemas/FiscalYear"
+        section_path:
+          type: "array"
+          items:
+            type: "string"
+            description: "절 제목."
+          description: "원문 블록의 제목 경로."
+        source_url:
+          type: "string"
+          description: "모델/클라이언트가 만들지 않고 DB 보고서에서 연결한 공시 URL. 문장 deep link 아님."
+          format: "uri"
+      required:
+        - "source_block_id"
+        - "quote"
+        - "rcept_no"
+        - "fiscal_year"
+        - "section_path"
+        - "source_url"
+    TimelineObservation:
+      type: "object"
+      description: "API changes의 명시된 응답 형태. 사례 상세 예시와 완전히 같은 구조인지는 미확정."
+      properties:
+        case_id:
+          $ref: "#/components/schemas/DomainId"
+        event_key:
+          type: "string"
+          description: "정규 사건 키. 최대 길이 미정."
+        title:
+          type: "string"
+          description: "타임라인 표시 제목. DB observation에는 같은 이름의 컬럼이 없다."
+          x-design-review: "case.title/product_label/summary 중 표시 제목 생성 규칙 미정"
+        stage:
+          $ref: "#/components/schemas/Stage"
+        event_date:
+          $ref: "#/components/schemas/PartialDate"
+        observed_fiscal_year:
+          $ref: "#/components/schemas/FiscalYear"
+        observed_at:
+          type: "string"
+          description: "관찰 공시 공개 시점. DB inserted_at이 아님."
+          format: "date-time"
+        order_received:
+          $ref: "#/components/schemas/NullableFact"
+        production_confirmed:
+          $ref: "#/components/schemas/NullableFact"
+        revenue_confirmed:
+          $ref: "#/components/schemas/NullableFact"
+        evidence:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Citation"
+          description: "서버 검증 및 보강된 관찰 근거."
+        supporting_report_ids:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DomainId"
+          description: "반복 관찰을 묶은 실제 근거 보고서 PK 목록."
+          uniqueItems: true
+      required:
+        - "case_id"
+        - "event_key"
+        - "title"
+        - "stage"
+        - "event_date"
+        - "observed_fiscal_year"
+        - "observed_at"
+        - "order_received"
+        - "production_confirmed"
+        - "revenue_confirmed"
+        - "evidence"
+        - "supporting_report_ids"
+    CaseDetailObservation:
+      type: "object"
+      description: "API case detail 예시의 필수 필드만 표현. changes와 동일 관찰 배열이라는 설명과 불일치."
+      properties:
+        product_label:
+          type: "string"
+          description: "하위 제품명. 최대 길이 미정."
+        stage:
+          $ref: "#/components/schemas/Stage"
+        event_date:
+          $ref: "#/components/schemas/PartialDate"
+        revenue_confirmed:
+          $ref: "#/components/schemas/NullableFact"
+        evidence:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Citation"
+          description: "관찰 근거."
+      required:
+        - "product_label"
+        - "stage"
+        - "event_date"
+        - "revenue_confirmed"
+        - "evidence"
+      x-design-review: "TimelineObservation과 통일할지 축약형을 유지할지 팀 합의 필요"
+    CaseSummary:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/DomainId"
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        case_key:
+          type: "string"
+          description: "검토된 사업군 안정 키."
+          maxLength: 120
+        title:
+          type: "string"
+          description: "사업군 사례 제목. 최대 길이 미정."
+        first_observed_fiscal_year:
+          type: "integer"
+          description: "표본 최초 관찰 사업연도. 실제 진입연도 아님."
+          nullable: true
+        first_event_date:
+          $ref: "#/components/schemas/PartialDate"
+        latest_stage:
+          $ref: "#/components/schemas/Stage"
+        revenue_confirmed:
+          type: "boolean"
+          description: "사업군 일부 제품의 승인 매출 근거. 하위 제품 모두의 매출을 뜻하지 않는다."
+          nullable: true
+        detail_url:
+          type: "string"
+          description: "사례 상세 상대 API URL."
+          pattern: "^/api/radar/cases/\\d+/$"
+      required:
+        - "id"
+        - "company_id"
+        - "case_key"
+        - "title"
+        - "first_observed_fiscal_year"
+        - "first_event_date"
+        - "latest_stage"
+        - "revenue_confirmed"
+        - "detail_url"
+    Subject:
+      type: "object"
+      description: ""
+      properties:
+        kind:
+          type: "string"
+          description: "실제 주체 구분. issuer 예시, 본사/자회사/그룹의 전체 wire enum 미정."
+          example: "issuer"
+          x-design-review: "subsidiary/group 등 코드값을 임의 확정하지 않음"
+        name:
+          type: "string"
+          description: "실제 주체 명칭."
+        corp_code:
+          type: "string"
+          description: "실제 주체 DART 코드. 불명은 null."
+          pattern: "^\\d{8}$"
+          minLength: 8
+          maxLength: 8
+          nullable: true
+      required:
+        - "kind"
+        - "name"
+        - "corp_code"
+    CaseDetail:
+      type: "object"
+      description: ""
+      properties:
+        id:
+          $ref: "#/components/schemas/DomainId"
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        case_key:
+          type: "string"
+          description: "검토된 사업군 안정 키."
+          maxLength: 120
+        title:
+          type: "string"
+          description: "사업군 사례 제목. 최대 길이 미정."
+        first_observed_fiscal_year:
+          type: "integer"
+          description: "표본 최초 관찰 사업연도. 실제 진입연도 아님."
+          nullable: true
+        first_event_date:
+          $ref: "#/components/schemas/PartialDate"
+        company_name:
+          type: "string"
+          description: "사례 기업 표시명."
+          maxLength: 200
+        existing_business:
+          type: "string"
+          description: "기존 사업/역량."
+        expansion_business:
+          type: "string"
+          description: "확장 분야."
+        subject:
+          $ref: "#/components/schemas/Subject"
+        observations:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/CaseDetailObservation"
+          description: "기준일까지 공개된 승인 관찰. 상세 예시를 보존한 검토 중 구조."
+      required:
+        - "id"
+        - "company_id"
+        - "case_key"
+        - "title"
+        - "first_observed_fiscal_year"
+        - "first_event_date"
+        - "company_name"
+        - "existing_business"
+        - "expansion_business"
+        - "subject"
+        - "observations"
+    EvidenceFragment:
+      type: "object"
+      description: "start/end 동시 지정, 범위/길이는 서비스 검증. 긴 블록에서 인자 생략 시 동작은 API 문서 내 설명 충돌로 합의 필요."
+      properties:
+        source_block_id:
+          $ref: "#/components/schemas/DomainId"
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        company_name:
+          type: "string"
+          description: "보고서 제출 기업명."
+          maxLength: 200
+        fiscal_year:
+          $ref: "#/components/schemas/FiscalYear"
+        rcept_no:
+          $ref: "#/components/schemas/ReceiptNumber"
+        section_path:
+          type: "array"
+          items:
+            type: "string"
+            description: "절 제목."
+          description: ""
+        kind:
+          type: "string"
+          description: "원문 블록 유형."
+          enum:
+            - "paragraph"
+            - "table"
+        text:
+          type: "string"
+          description: "반환한 원문 조각. HTML escape하여 표시한다."
+          maxLength: 20000
+        start:
+          type: "integer"
+          description: "Unicode code point 시작 offset 포함."
+          minimum: 0
+        end:
+          type: "integer"
+          description: "Unicode code point 끝 offset 제외."
+          minimum: 0
+        total_length:
+          type: "integer"
+          description: "불변 블록 전문의 Unicode code point 길이."
+          minimum: 0
+        next_start:
+          type: "integer"
+          description: "다음 조각 시작 offset. 끝이면 null."
+          minimum: 0
+          nullable: true
+        is_superseded:
+          type: "boolean"
+          description: "해당 요청/표시 시점의 이전 공시 버전 여부. 계산 필드."
+        source_url:
+          type: "string"
+          description: "보고서 단위 공시 URL."
+          format: "uri"
+      required:
+        - "source_block_id"
+        - "company_id"
+        - "company_name"
+        - "fiscal_year"
+        - "rcept_no"
+        - "section_path"
+        - "kind"
+        - "text"
+        - "start"
+        - "end"
+        - "total_length"
+        - "next_start"
+        - "is_superseded"
+        - "source_url"
+    SimilarRequest:
+      type: "object"
+      description: "reference_year 생략 시 as_of까지 지원하는 쿼리 기업 최신 승인 연도. 실제 선택값을 응답. 다른 연도로 몰래 fallback 금지."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        mode:
+          type: "string"
+          description: "current=같은 사업연도 비교, historical=후보 연도가 reference_year 미만."
+          enum:
+            - "current"
+            - "historical"
+        reference_year:
+          $ref: "#/components/schemas/FiscalYear"
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+        limit:
+          type: "integer"
+          description: "후보 반환 상한. 적격 후보가 적으면 억지로 채우지 않음."
+          minimum: 1
+          maximum: 5
+          default: 5
+      required:
+        - "company_id"
+        - "mode"
+      additionalProperties: false
+    RecommendationRequest:
+      type: "object"
+      description: "similar와 동일하되 mode 생략 시 historical. 성공 확률/진출 성공 필드는 없다."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        mode:
+          type: "string"
+          description: "current=같은 사업연도 비교, historical=후보 연도가 reference_year 미만."
+          enum:
+            - "current"
+            - "historical"
+          default: "historical"
+        reference_year:
+          $ref: "#/components/schemas/FiscalYear"
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+        limit:
+          type: "integer"
+          description: "후보 반환 상한. 적격 후보가 적으면 억지로 채우지 않음."
+          minimum: 1
+          maximum: 5
+          default: 5
+      required:
+        - "company_id"
+      additionalProperties: false
+    RecommendationQuery:
+      type: "object"
+      description: "서버가 실제 선택한 쿼리 연도/기준일. limit은 API 예시에 포함되지 않음."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        mode:
+          type: "string"
+          description: "current=같은 사업연도 비교, historical=후보 연도가 reference_year 미만."
+          enum:
+            - "current"
+            - "historical"
+        reference_year:
+          $ref: "#/components/schemas/FiscalYear"
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+      required:
+        - "company_id"
+        - "mode"
+        - "reference_year"
+        - "as_of"
+    SimilarQuery:
+      type: "object"
+      description: "서버가 실제 선택한 쿼리 보고서 버전 포함."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        mode:
+          type: "string"
+          description: "current=같은 사업연도 비교, historical=후보 연도가 reference_year 미만."
+          enum:
+            - "current"
+            - "historical"
+        reference_year:
+          $ref: "#/components/schemas/FiscalYear"
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+        rcept_no:
+          $ref: "#/components/schemas/ReceiptNumber"
+      required:
+        - "company_id"
+        - "mode"
+        - "reference_year"
+        - "as_of"
+        - "rcept_no"
+    SimilarityScore:
+      type: "number"
+      format: "double"
+      minimum: -1
+      maximum: 1
+      description: "정제 사업/제품 raw cosine, 소수점 6자리 응답. 성공 확률/퍼센트 아님."
+    SimilarityReason:
+      type: "object"
+      description: ""
+      properties:
+        kind:
+          type: "string"
+          description: "공통 승인 태그가 없으면 semantic_text_only."
+          enum:
+            - "shared_approved_features"
+            - "semantic_text_only"
+        shared_tags:
+          type: "array"
+          items:
+            type: "string"
+            description: "승인된 정규 태그."
+          description: "공통 태그가 없으면 빈 배열. LLM으로 생성하지 않음."
+        technical_transferability:
+          type: "string"
+          description: "구체 기술 전이 가능성. 근거 없으면 unknown."
+          example: "unknown"
+          x-design-review: "unknown 외 전체 enum 미정"
+        query_source_block_ids:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DomainId"
+          description: "선택 query 보고서 내부의 승인 특징 근거만 사용."
+        candidate_source_block_ids:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DomainId"
+          description: "matched_report_id 내부 근거만. 이후 사례의 블록 금지."
+      required:
+        - "kind"
+        - "shared_tags"
+        - "technical_transferability"
+        - "query_source_block_ids"
+        - "candidate_source_block_ids"
+    SimilarCompany:
+      type: "object"
+      description: ""
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        name:
+          type: "string"
+          description: "후보 기업명."
+          maxLength: 200
+        matched_year:
+          $ref: "#/components/schemas/FiscalYear"
+        matched_report_id:
+          $ref: "#/components/schemas/DomainId"
+        rcept_no:
+          $ref: "#/components/schemas/ReceiptNumber"
+        similarity_score:
+          $ref: "#/components/schemas/SimilarityScore"
+        reason:
+          $ref: "#/components/schemas/SimilarityReason"
+      required:
+        - "company_id"
+        - "name"
+        - "matched_year"
+        - "matched_report_id"
+        - "rcept_no"
+        - "similarity_score"
+        - "reason"
+    SimilarResponse:
+      type: "object"
+      description: ""
+      properties:
+        query:
+          $ref: "#/components/schemas/SimilarQuery"
+        algorithm_version:
+          type: "string"
+          description: "알고리즘 버전."
+          example: "cosine-business-product-v1"
+        embedding_model:
+          type: "string"
+          description: "MVP 활성 임베딩 모델."
+          enum:
+            - "text-embedding-3-small"
+        dimensions:
+          type: "integer"
+          description: "활성 벡터 차원."
+          enum:
+            - 1536
+        eligible_company_count:
+          type: "integer"
+          description: "중복 제거한 적격 기업 수."
+          minimum: 0
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SimilarCompany"
+          description: "점수 내림차순. 기업당 최고 1개, 동점 candidate_year/corp_code 오름차순."
+          maxItems: 5
+        excluded:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Exclusion"
+          description: "일부 후보 누락 사유/건수."
+        warnings:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Warning"
+          description: "적은 표본/적격 후보 없음 등."
+      required:
+        - "query"
+        - "algorithm_version"
+        - "embedding_model"
+        - "dimensions"
+        - "eligible_company_count"
+        - "results"
+        - "excluded"
+        - "warnings"
+    SupportingCase:
+      type: "object"
+      description: "이후 보고서에 등장했다는 이유만으로 이후 진입 확정 금지. 실제 사건일/인용은 상세 API로 확인."
+      properties:
+        case_id:
+          $ref: "#/components/schemas/DomainId"
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        matched_year:
+          $ref: "#/components/schemas/FiscalYear"
+        latest_stage:
+          $ref: "#/components/schemas/Stage"
+        technical_relation:
+          type: "string"
+          description: "원문/승인 태그로 확인한 기술 연관성. 근거 없으면 unknown."
+          example: "unknown"
+          x-design-review: "전체 enum 미정"
+        detail_url:
+          type: "string"
+          description: "공시 근거/사례 상세를 조회할 상대 API URL."
+          pattern: "^/api/radar/cases/\\d+/$"
+        subsequent_event:
+          type: "string"
+          description: "실제 사건이 후보 기준 시점 이후인지 불명할 때 unknown을 반환. 조건부 필드."
+          example: "unknown"
+          x-design-review: "unknown 외 값/항상 반환 여부 미정"
+      required:
+        - "case_id"
+        - "company_id"
+        - "matched_year"
+        - "latest_stage"
+        - "technical_relation"
+        - "detail_url"
+    Recommendation:
+      type: "object"
+      description: ""
+      properties:
+        expansion_tag:
+          type: "string"
+          description: "묶음 기준 정규 확장 태그."
+        title:
+          type: "string"
+          description: "검토 후보 제목. 길이 미정."
+        novelty:
+          type: "string"
+          description: "unknown을 new_to_query로 승격 금지. known_existing은 기본 결과에서 제외."
+          enum:
+            - "new_to_query"
+            - "unknown"
+        similarity_score:
+          $ref: "#/components/schemas/SimilarityScore"
+        supporting_cases:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SupportingCase"
+          description: "같은 분야의 승인 사례. 같은 회사/case_key 중복 제거."
+        caution:
+          type: "string"
+          description: "신규성/기술 전이/계획/양산/매출 구분에 대한 주의."
+      required:
+        - "expansion_tag"
+        - "title"
+        - "novelty"
+        - "similarity_score"
+        - "supporting_cases"
+        - "caution"
+    RecommendationResponse:
+      type: "object"
+      description: ""
+      properties:
+        query:
+          $ref: "#/components/schemas/RecommendationQuery"
+        algorithm_version:
+          type: "string"
+          description: "후보 계산 버전."
+          example: "case-candidates-v1"
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Recommendation"
+          description: "원천 cosine→최신 승인 관찰 공개일→case_key. unknown 신규성 그룹은 뒤에 표시."
+          maxItems: 5
+        excluded_existing_business_count:
+          type: "integer"
+          description: "기진출/연구 분야로 제외한 수."
+          minimum: 0
+        warnings:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Warning"
+          description: ""
+      required:
+        - "query"
+        - "algorithm_version"
+        - "results"
+        - "excluded_existing_business_count"
+        - "warnings"
+    RagRequest:
+      type: "object"
+      description: "case 소유 기업 일치 필수. 문서/벡터/출처 URL 및 알 수 없는 필드 거절. JSON body UTF-8 최대 32768 bytes는 서버에서 검사."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        years:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FiscalYear"
+          description: "서버에서 중복 제거 후 1~3개. 원시 배열에 maxItems=3/uniqueItems를 강제하면 중복 제거 계약을 바꾸므로 생략."
+          minItems: 1
+          x-distinct-items-range:
+            - 1
+            - 3
+        case_id:
+          $ref: "#/components/schemas/DomainId"
+        question:
+          type: "string"
+          description: "선택 범위 공시 질문. 공백 처리 규칙은 구현 시 검토."
+          minLength: 1
+          maxLength: 1000
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+      required:
+        - "company_id"
+        - "years"
+        - "question"
+      additionalProperties: false
+    RagScope:
+      type: "object"
+      description: "요청 case_id 생략 시 scope에도 생략하는 것으로 표현. null/생략 정책은 팀 검토 대상."
+      properties:
+        company_id:
+          $ref: "#/components/schemas/DomainId"
+        years:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FiscalYear"
+          description: "정규화된 선택 사업연도."
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+        case_id:
+          $ref: "#/components/schemas/DomainId"
+        as_of:
+          $ref: "#/components/schemas/AsOf"
+      required:
+        - "company_id"
+        - "years"
+        - "as_of"
+    Retrieval:
+      type: "object"
+      description: ""
+      properties:
+        strategy:
+          type: "string"
+          description: "검색 전략 버전."
+          example: "section-split-hybrid-rrf-v1"
+        top_k:
+          type: "integer"
+          description: "현재 계약 Top5. 향후 변경은 계약 검토."
+          enum:
+            - 5
+        returned_chunks:
+          type: "integer"
+          description: "중복 제거 후 실제 선택 청크 수."
+          minimum: 0
+          maximum: 5
+      required:
+        - "strategy"
+        - "top_k"
+        - "returned_chunks"
+    RagResponse:
+      type: "object"
+      description: ""
+      properties:
+        answer:
+          type: "string"
+          description: "짧은 출처 기반 답변. 근거 없으면 선택한 공시에서 확인할 수 없습니다."
+        unknown:
+          type: "boolean"
+          description: "전혀 근거 없으면 true. 공급자 오류는 이 값으로 숨기지 않음."
+        scope:
+          $ref: "#/components/schemas/RagScope"
+        citations:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Citation"
+          description: "실제로 검색/제공된 원문 조각만 인용. unknown=true이면 빈 배열."
+        retrieval:
+          $ref: "#/components/schemas/Retrieval"
+        request_id:
+          type: "string"
+          description: "요청 추적 ID."
+      required:
+        - "answer"
+        - "unknown"
+        - "scope"
+        - "citations"
+        - "retrieval"
+        - "request_id"
+    CompanyPage:
+      type: "object"
+      description: "page=1, page_size=20 기본, 최대 50. 빈 결과는 count=0/results=[]."
+      properties:
+        count:
+          type: "integer"
+          description: "전체 결과 수."
+          minimum: 0
+        next:
+          type: "string"
+          description: "다음 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        previous:
+          type: "string"
+          description: "이전 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/CompanySummary"
+          description: "현재 페이지 결과."
+          maxItems: 50
+      required:
+        - "count"
+        - "next"
+        - "previous"
+        - "results"
+    ReportPage:
+      type: "object"
+      description: "page=1, page_size=20 기본, 최대 50. 빈 결과는 count=0/results=[]."
+      properties:
+        count:
+          type: "integer"
+          description: "전체 결과 수."
+          minimum: 0
+        next:
+          type: "string"
+          description: "다음 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        previous:
+          type: "string"
+          description: "이전 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Report"
+          description: "현재 페이지 결과."
+          maxItems: 50
+      required:
+        - "count"
+        - "next"
+        - "previous"
+        - "results"
+    ChangePage:
+      type: "object"
+      description: "page=1, page_size=20 기본, 최대 50. 빈 결과는 count=0/results=[]."
+      properties:
+        count:
+          type: "integer"
+          description: "전체 결과 수."
+          minimum: 0
+        next:
+          type: "string"
+          description: "다음 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        previous:
+          type: "string"
+          description: "이전 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/TimelineObservation"
+          description: "현재 페이지 결과."
+          maxItems: 50
+      required:
+        - "count"
+        - "next"
+        - "previous"
+        - "results"
+    CasePage:
+      type: "object"
+      description: "page=1, page_size=20 기본, 최대 50. 빈 결과는 count=0/results=[]."
+      properties:
+        count:
+          type: "integer"
+          description: "전체 결과 수."
+          minimum: 0
+        next:
+          type: "string"
+          description: "다음 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        previous:
+          type: "string"
+          description: "이전 페이지 상대 API URL. 없으면 null."
+          nullable: true
+          pattern: "^/api/"
+        results:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/CaseSummary"
+          description: "현재 페이지 결과."
+          maxItems: 50
+      required:
+        - "count"
+        - "next"
+        - "previous"
+        - "results"
+  responses:
+    BadRequest:
+      description: "입력/필터 오류. 알 수 없는 요청 필드, 잘못된 scope, 중복 username/비밀번호 불일치 등."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            validation_error:
+              value:
+                error:
+                  code: "validation_error"
+                  message: "요청 값을 확인해 주세요."
+                  request_id: "example-request-id"
+                  fields:
+                    reference_year:
+                      - "사업연도를 확인해 주세요."
+            invalid_scope:
+              value:
+                error:
+                  code: "invalid_scope"
+                  message: "기업과 사례의 범위를 확인해 주세요."
+                  request_id: "example-request-id"
+    Unauthorized:
+      description: "로그인 필요 또는 동일 문구의 자격 불일치. DRF 기본 응답과 별도 계약 통일 필요."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            authentication_required:
+              value:
+                error:
+                  code: "authentication_required"
+                  message: "로그인이 필요합니다."
+                  request_id: "example-request-id"
+            invalid_credentials:
+              value:
+                error:
+                  code: "invalid_credentials"
+                  message: "로그인 정보를 확인해 주세요."
+                  request_id: "example-request-id"
+    Forbidden:
+      description: "CSRF 실패 또는 권한 부족. CSRF middleware도 HTML 대신 공통 JSON."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            csrf_failed:
+              value:
+                error:
+                  code: "csrf_failed"
+                  message: "CSRF 토큰을 다시 확인해 주세요."
+                  request_id: "example-request-id"
+            permission_denied:
+              value:
+                error:
+                  code: "permission_denied"
+                  message: "접근 권한이 없습니다."
+                  request_id: "example-request-id"
+    NotFound:
+      description: "리소스 미존재 또는 미승인/격리/비공개 근거."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            not_found:
+              value:
+                error:
+                  code: "not_found"
+                  message: "요청한 자료를 찾을 수 없습니다."
+                  request_id: "example-request-id"
+    Conflict:
+      description: "리소스는 있으나 승인/임베딩/선택 연도/과거 원문/정정 처리 미준비."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            analysis_not_ready:
+              value:
+                error:
+                  code: "analysis_not_ready"
+                  message: "분석 자료가 아직 준비되지 않았습니다."
+                  request_id: "example-request-id"
+            historical_version_missing:
+              value:
+                error:
+                  code: "historical_version_missing"
+                  message: "기준일의 원문 버전이 없습니다."
+                  request_id: "example-request-id"
+            reference_unavailable:
+              value:
+                error:
+                  code: "reference_unavailable"
+                  message: "선택한 비교 연도를 사용할 수 없습니다."
+                  request_id: "example-request-id"
+    TooManyRequests:
+      description: "서비스 자체 호출 제한. Retry-After는 재시도 대기 초."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            rate_limited:
+              value:
+                error:
+                  code: "rate_limited"
+                  message: "잠시 후 다시 요청해 주세요."
+                  request_id: "example-request-id"
+      headers:
+        Retry-After:
+          description: "대기 초. HTTP 헤더 wire 값은 문자열."
+          schema:
+            type: "string"
+            description: "양의 정수 초."
+            pattern: "^\\d+$"
+          example: "30"
+    BadGateway:
+      description: "인용 형식/실제 제공 원문 검증 실패. 답변 노출 차단."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            citation_validation_failed:
+              value:
+                error:
+                  code: "citation_validation_failed"
+                  message: "공시 인용을 검증할 수 없습니다."
+                  request_id: "example-request-id"
+    ServiceUnavailable:
+      description: "GMS 인증/모델/한도/공급자 일시 오류. 안전한 코드만 노출."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            ai_unavailable:
+              value:
+                error:
+                  code: "ai_unavailable"
+                  message: "AI 서비스를 일시적으로 사용할 수 없습니다."
+                  request_id: "example-request-id"
+    GatewayTimeout:
+      description: "공급자 timeout. 정상 unknown 답변으로 바꾸지 않는다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            ai_timeout:
+              value:
+                error:
+                  code: "ai_timeout"
+                  message: "AI 응답 시간이 초과되었습니다."
+                  request_id: "example-request-id"
+x-design-review:
+  - "filed_at_precision 저장 위치/전체 enum 미정"
+  - "기업 analysis_status/available_years 및 표시 집계 규칙 미정"
+  - "타임라인/사례 상세 관찰 구조 불일치"
+  - "긴 evidence 블록에서 offset 생략 동작 상충"
+  - "RAG.md의 정정 버전/offset 표시 요구가 API citation에 없음"
+  - "문자열 길이/리뷰 상태/부분 날짜 인덱스는 ERD 미정 유지"
