@@ -1,3 +1,7 @@
+> 2026-12-10 v2: 과거 자료/프로토타입 분석은 보존한다. 현재 범위·14일·A/B·8개 경로는 [통합 기획](../PROJECT_PLAN.md)이 우선한다. 원본 React·과거 ERD.png·과거 역할/15일 언급은 현재 구현/계약이 아니다.
+
+현재 설계: [ERD v2](ERD-v2.svg) · [ERD PNG](ERD-v2.png) · [Use Case](use-case.svg) · [UML 원본](use-case.puml) · [와이어프레임](wireframes-v2.svg). 저장 필드·제약은 ERD.md/ERD.dbml, 권한·페이지는 USE_CASE/UI_UX가 기준이다.
+
 # INDUSTRY RADAR 디자인·설계 자료
 
 2026-12-08 첨부 자료 정리. 기업 검색 → 현재·과거 유사 기업 → 사업 변화 → 신사업 검토 후보 → 공시 근거 → 선택 범위 RAG 흐름을 시각적으로 검토한다. 실제 서비스는 기존 Django/DRF·Vue 3·PostgreSQL/pgvector 방향을 유지한다. 이 폴더는 서비스 구현이나 설계 승인 완료를 뜻하지 않는다.

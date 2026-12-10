@@ -8,22 +8,14 @@
 // default는 Django 모델 기본값 의미이며 SQL DB default 확정을 뜻하지 않는다.
 // PK/UNIQUE의 인덱스는 암묵적, FK 단일 인덱스는 Django 기본 생성 대상이다.
 // 추가 복합 인덱스는 ERD §4의 컬럼 조합을 표시한 검토안(명칭/정렬 미정).
-// 기본 auth 테이블은 Django 5.2 표준 구성. 도메인 7개와 구분한다.
+// 기본 auth 테이블은 Django 5.2 표준 구성. 도메인 9개와 구분한다.
 // Django 기본 auth/contenttypes의 PK는 AutoField(integer), 도메인 PK는 bigint다.
 // django_session은 ERD의 승인 후 세션 인증 계획이며 현재 설치 완료 의미가 아니다.
 // migration 관리용 django_migrations는 서비스 ERD 범위가 아니다.
 //
-// 별도 보고 — ERD/API 불일치·미정(이번 파일에서 해결하지 않음):
-// 1. API reports의 filed_at_precision은 ERD에서 precision=date 의미만 설명하고
-//    저장 필드/보존 위치를 정의하지 않는다. 컬럼을 추가하지 않았다.
-// 2. ERD §4 observation 인덱스의 date는 실제 컬럼명이 아니다. 아래 event_date
-//    (jsonb)로 대응 표시했으며, 부분 날짜 정렬용 표현식/인덱스는 합의가 필요하다.
-// 3. BusinessCase/CaseObservation의 review_status 허용값은 별도 명시가 없다.
-//    Snapshot 상태 집합을 임의로 전용하지 않았다.
-// 4. API analysis_status/available_years/selected/latest_stage/observed_at 등은
-//    조회·집계로 제공 가능하므로 저장 컬럼을 추가하지 않았다. 집계 규칙은 구현 전 검토.
-// 5. API changes와 case detail의 observations 예시 필드 구성이 다르다.
-//    같은 관찰 계약이라는 설명 대비 축약 예시인지 최종 serializer 필드인지 확인 필요.
+// v2: 통합 범위 승인, filed_at_precision 추가·JSONB 시간 인덱스 제거.
+// 남은 길이/review 상태/승인자 삭제 정책/집계·DTO 결정은 OPENAPI_REVIEW 기준.
+// v2 모델은 미구현이며 과거 이미지는 ERD.png, 현재는 ERD-v2.svg다.
 //
 // DBML로 강제하지 않는 PostgreSQL/Django/서비스 제약:
 // - CREATE EXTENSION vector 필요. vector(1536)은 실제 pgvector 타입이다.
@@ -55,7 +47,7 @@
 
 Project industry_radar {
   database_type: 'PostgreSQL'
-  Note: '팀 승인 전 설계 시각화. ERD.md가 설계 근거 원본. PostgreSQL 16 + pgvector, UTC 저장/KST 표시. 미정 사항과 DBML 밖 제약은 파일 상단 주석 참조.'
+  Note: '2026-12-10 통합 범위 승인 설계 시각화, 세부 미정 별도. ERD.md가 설계 근거 원본. PostgreSQL 16 + pgvector, UTC 저장/KST 표시. 미정 사항과 DBML 밖 제약은 파일 상단 주석 참조.'
 }
 
 Table companies_company {
@@ -64,6 +56,9 @@ Table companies_company {
   name varchar(200) [not null, note: '기업 표시명, icontains 검색']
   stock_code varchar(6) [not null, note: '종목코드, blank 허용. 비상장에 NULL을 임의 적용하지 않음']
   industry_code varchar(16) [not null, note: '원문 업종코드, blank 허용. 자리수 정규화 금지']
+  industry_category varchar(40) [not null, note: '팀 주 분류, blank 허용']
+  industry_tags jsonb [not null, note: '보조 태그 array, default []']
+  industry_classification_version varchar(40) [not null, note: '분류 버전, blank 허용']
   profile jsonb [not null, note: '현재 개황 object: 영문명/대표자/주소/결산월. 과거 특징으로 사용 금지']
   profile_fetched_at timestamptz [null, note: '현재 개황 수집 시점']
   dart_modified_on date [null, note: 'DART 원장 수정일']
@@ -78,7 +73,8 @@ Table industry_radar_businessreport {
   period_end date [not null, note: '결산일']
   report_type varchar [not null, note: 'MVP A001 사업보고서. 최대 길이 미정']
   rcept_no varchar(14) [not null, unique, note: '버전별 접수번호, 숫자 14자리 문자열']
-  filed_at timestamptz [not null, note: '공개 시점. 일자만 알면 KST 당일 시작. precision 보존 위치 미정']
+  filed_at timestamptz [not null, note: '공개 시점. 일자만 알면 KST 당일 시작. 출처 정밀도는 filed_at_precision']
+  filed_at_precision varchar(16) [not null, note: 'date/datetime/unknown. 출처 기반, 자정으로 추측 금지']
   report_name varchar [not null, note: '원문 제목. 최대 길이 미정']
   is_correction boolean [not null, note: '정정 공시 여부']
   supersedes_id bigint [null, note: '확인된 이전 공시 버전 self FK, Django PROTECT']
@@ -192,7 +188,6 @@ Table industry_radar_caseobservation {
     report_id [type: btree]
     reviewed_by_id [type: btree]
     (case_id, report_id, event_key) [unique]
-    (case_id, report_id, event_date) [type: btree, note: 'ERD의 case/report/date 대응. 부분 날짜 정렬 표현식은 미정']
   }
   Note: 'industry_radar: 공시별 사건 관찰 이력. 반복 사건은 표시 시 묶고 자동 덮어쓰기/미래 계획의 자동 승급을 금지한다.'
 }
@@ -324,7 +319,44 @@ Ref: auth_user_user_permissions.permission_id > auth_permission.id [delete: no a
 Ref: auth_group_permissions.group_id > auth_group.id [delete: no action]
 Ref: auth_group_permissions.permission_id > auth_permission.id [delete: no action]
 
+
+Table industry_radar_insightpost {
+  id bigint [pk, increment, not null]
+  author_id integer [not null, note: '기본 User, Django PROTECT, 서버 지정']
+  company_id bigint [null, note: '선택 기업 FK, Django PROTECT']
+  title varchar(200) [not null, note: 'trim 1~200']
+  body text [not null, note: 'trim 1~10000, plain text']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  is_active boolean [not null, default: true]
+  indexes {
+    author_id
+    company_id
+    (is_active, created_at, id)
+    (company_id, is_active, created_at, id)
+  }
+}
+Table industry_radar_insightcomment {
+  id bigint [pk, increment, not null]
+  post_id bigint [not null, note: 'Post FK, Django PROTECT']
+  author_id integer [not null, note: 'User FK, Django PROTECT']
+  body text [not null, note: 'trim 1~2000, plain text']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  is_active boolean [not null, default: true]
+  indexes {
+    author_id
+    (post_id, is_active, created_at, id)
+  }
+}
+Ref: industry_radar_insightpost.author_id > auth_user.id [delete: no action]
+Ref: industry_radar_insightpost.company_id > companies_company.id [delete: no action]
+Ref: industry_radar_insightcomment.post_id > industry_radar_insightpost.id [delete: no action]
+Ref: industry_radar_insightcomment.author_id > auth_user.id [delete: no action]
+
 TableGroup domain_models {
+  industry_radar_insightpost
+  industry_radar_insightcomment
   companies_company
   industry_radar_businessreport
   industry_radar_sourceblock

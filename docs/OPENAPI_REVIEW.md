@@ -1,3 +1,5 @@
+> 2026-12-10 v2 갱신: 아래 2026-12-08 기록은 당시 검토 이력이다. 현재 API는 기존 15개+커뮤니티 10개=25개 operation/19개 path이며 현재 변경·미정 상태는 문서 끝 v2 표가 우선한다. 과거 외부 Swagger 검증은 v2 검증 결과가 아니다.
+
 # OpenAPI 명세 및 설계 정합성 검토
 
 2026-12-08 기준, 팀 최종 승인 전 검토 결과다. [openapi.yaml](openapi.yaml)은 [API.md](API.md)의 15개 API를 Swagger Editor에서 검토하기 위한 OpenAPI 3.0.3 명세다. API·모델·마이그레이션을 구현하거나 기존 설계를 확정한 결과가 아니다.
@@ -220,3 +222,20 @@ OpenAPI 3.0.3의 nullable·Reference Object·security 표현 기준은 [공식 �
 먼저 E01의 공시 정밀도 보존, D01~D03의 필드 길이·검토 상태·승인자 FK 정책을 확정한다. 다음으로 D04/D06과 E02의 집계/관찰 응답을 정리하고, E03~E05의 부분 날짜 정렬·긴 근거 기본 조회·RAG 인용 표시를 합의한다. 공개 오류 코드(E06)와 실제 선택 공시 메타데이터(E07)를 맞춘 뒤 모델/API 계약을 승인한다.
 
 그다음에만 DEVELOPMENT_PLAN의 공통 모델·인증→소수 seed→기업/근거→추천→RAG 순서로 개발한다. 이번 작업에서는 DB 데이터·기존 파일·의존성·모델·마이그레이션을 변경하지 않았고 commit/push를 수행하지 않았다.
+
+## v2 결정·미정 추적 — 2026-12-10
+
+| 항목 | 현재 처리 | 검증/남은 일 |
+|---|---|---|
+| E01 공시 정밀도 | ERD/DBML에 filed_at_precision Char16·date/datetime/unknown 추가, API/OAS 동기화 | 출처 기반 backfill·모델 미구현 |
+| E03 JSONB 날짜 인덱스 | DBML의 전체 JSONB 시간 인덱스 제거, case/report 조회·Python 부분 날짜 정렬 | SQL 실행계획·최종 정렬 테스트 필요 |
+| E04 긴 원문 기본 조회 | 생략 시 첫 최대 20000 code point 조각, next_start | 구현 테스트 필요 |
+| E05 RAG 출처 위치/버전 | Citation 선택 start/end 쌍·is_superseded, evidence 후속조회 | 실제 직렬화 테스트 필요 |
+| E06 오류 매핑 | data_pending→409 analysis_not_ready, GMS→503 ai_unavailable | 내부/공개 매핑 구현 |
+| E07 추천 공시 | query.rcept_no 필수 추가 | 예시/OAS 반영, 구현 필요 |
+| E02 관찰 DTO | 기존 두 구조 보존, 공통/축약 의미 아직 미정 | 구현 전 팀 합의 |
+| D01~D06/D08 | 기존 필드 길이·검토 상태·승인자 삭제·집계·null·enum 미정 보존 | 새 Post/Comment는 ERD 명세 확정, 기존까지 임의 확정하지 않음 |
+| D07 세션/오류 | 기존 권고 유지, 최종 인증·origin 미정 | 익명 401/CSRF JSON·세션 middleware 미구현 |
+| 신규 | Post/Comment CRUD·작성자·페이지, 추천 AI explanation | 25 operation·19 path, 전부 미구현 |
+
+v2 승인 범위는 기획·문서·제출 작성본·GitLab 공유다. 코드/DB/운영 배포·MR 병합은 포함하지 않는다. 구현 전 미정 사항을 팀과 확정하고 ERD/API/OAS/UI를 같은 MR에서 갱신한다. 자동 생성 schema가 승인 계약을 덮어쓰지 않는다.
