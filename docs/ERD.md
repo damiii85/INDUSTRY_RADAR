@@ -1,10 +1,10 @@
 # DB 모델 설계 계약
 
-상태: 2026-12-07 팀 승인 대기. **모델/마이그레이션 미생성**. 기본 User와 auth/contenttypes 및 기존 vector 확장 마이그레이션은 유지한다. 앱 책임은 [ARCHITECTURE.md](ARCHITECTURE.md), 실행 순서는 [DATA_PIPELINE.md](DATA_PIPELINE.md)를 따른다.
+상태: 2026-12-10 통합 범위 사용자 승인. 세부 미정은 OPENAPI_REVIEW에 보존. **모델/마이그레이션 미생성**. 기본 User와 auth/contenttypes 및 기존 vector 확장 마이그레이션은 유지한다. 앱 책임은 [ARCHITECTURE.md](ARCHITECTURE.md), 실행 순서는 [DATA_PIPELINE.md](DATA_PIPELINE.md)를 따른다.
 
 ## 1. 최소 모델 구성
 
-Django 기본 User + 도메인 7개 모델이다. 별도 추천 결과·대화·근거 인용·모델 카탈로그 테이블은 만들지 않는다. 세션 인증을 위해 승인 후 django.contrib.sessions의 기본 테이블/미들웨어만 추가한다.
+Django 기본 User + 도메인 9개 모델(기존 7개+커뮤니티 2개)이다. 별도 추천 결과·대화·근거 인용·모델 카탈로그 테이블은 만들지 않는다. 세션 인증을 위해 승인 후 django.contrib.sessions의 기본 테이블/미들웨어만 추가한다.
 
 ```mermaid
 erDiagram
@@ -48,6 +48,7 @@ name 검색은 작은 원장 규모에서 icontains와 결과 제한으로 시�
 | fiscal_year / period_end | PositiveSmallInteger / Date | 사업연도·결산일. 접수연도와 구분 |
 | report_type | Char, MVP A001 | 사업보고서 종류 |
 | rcept_no / filed_at | Char(14) unique / datetime | 공시 버전·공개 시점. 일자만 알면 해당 KST 날짜 시작으로 저장하고 precision=date 표시 |
+| filed_at_precision | Char(16), date/datetime/unknown | 출처 정밀도 보존. 자정으로 역추정 금지 |
 | report_name / is_correction | Char / bool | 원문 제목·정정 여부 |
 | supersedes | nullable self FK PROTECT | 확인된 동일 논리 그룹의 이전 버전. 단순 숫자 정렬로 관계 확정 금지 |
 | is_current / is_withdrawn | bool | 현재 활성 공시·철회 여부 |
@@ -145,8 +146,37 @@ stage: planned/research/development/commercialized/production_supply/revenue_gen
 - 과거 검색: is_current만 보지 않고 **해당 cutoff까지 공개된 버전**을 선택한다. 이전 원문이 없으면 historical_version_missing이며 최신 정정본으로 대체하지 않는다. 스냅샷 특징은 선택 보고서 내부 근거만 사용한다.
 - observation은 본사·자회사·그룹을 구분하며 source report.company와 case.company가 같아야 한다. 주체가 다르면 subject를 명시하고 승인이 필요하다. 다른 회사의 근거를 갖다 붙이지 않는다.
 - 모델은 MVP에서 하나의 1536차원만 활성화한다. embedding_dimensions=1536, embedding_model=text-embedding-3-small 및 finite/nonzero 검사를 강제한다. 다른 모델·차원을 한 검색에서 섞지 않는다. 모델 교체는 새 processing_key/비활성 세트 생성 후 별도 마이그레이션 검토 대상이다.
-- report 그룹, SourceBlock의 report/order, observation의 case/report/date, chunk의 report/active를 B-tree 인덱스로 시작한다. 벡터는 작은 데이터에서 exact 검색. HNSW는 측정 후 결정한다.
+- report 그룹, SourceBlock의 report/order, observation의 case/report, chunk의 report/active를 B-tree 인덱스로 시작한다. 벡터는 작은 데이터에서 exact 검색. HNSW는 측정 후 결정한다.
 
 ## 5. 의도적으로 만들지 않는 테이블
 
 추천 결과는 승인 데이터에서 계산해 응답하며 캐시 JSON에 알고리즘/데이터 버전만 기록한다. 영구 추천/대화 이력은 MVP 제외다. 모델 설정·호출 usage·작업 manifest는 검증/운영 파일에 둔다. 기능 요구가 생기기 전 범용 Job/ModelRegistry/Evidence 테이블을 추가하지 않는다. 앱별 모델 추가 순서와 마이그레이션 소유자는 DEVELOPMENT_PLAN.md에 정의한다.
+
+## v2 커뮤니티·산업 분류
+
+기존 7개 도메인 모델+기본 User는 유지한다. 새 테이블은 industry_radar가 소유하며 코드/migration은 미구현이다. ERD.dbml과 design/ERD-v2.svg는 이 설계의 시각 자료다. 기존 ERD.png는 2026-12-08 과거 그림으로 보존한다.
+
+| 모델/필드 | 타입·PK/FK·제약 | 관계·인덱스 |
+|---|---|---|
+| Company.industry_category | Char(40), blank 허용 | 팀 주 분류 12개 코드, 원본 industry_code 보존 |
+| Company.industry_tags | JSON array, default [] | 복합사업 보조 태그, unique 기업 집계와 무관 |
+| Company.industry_classification_version | Char(40), blank 허용 | 분류 근거/관측일은 profile 메타데이터 |
+| InsightPost.id | BigAutoField PK | industry_radar 소유 |
+| InsightPost.author | FK 기본 User, PROTECT | User 1:N Post, 서버 작성자 지정 |
+| InsightPost.company | nullable FK Company, PROTECT | Company 1:N Post, 한 글 한 기업 또는 미연결 |
+| InsightPost.title | Char(200), trim 후 1~200 | 빈 문자열 금지 |
+| InsightPost.body | Text, trim 후 1~10000 | API 본문 크기 제한도 적용 |
+| InsightPost.created_at/updated_at | aware datetime | 자동 생성/수정 시각 |
+| InsightPost.is_active | bool default true | DELETE는 비활성화, 댓글 API도 부모 비활성시 404 |
+| InsightComment.id | BigAutoField PK | Post 1:N Comment |
+| InsightComment.post | FK InsightPost PROTECT | 부모 존재/공개·소속 검증 |
+| InsightComment.author | FK User PROTECT | User 1:N Comment |
+| InsightComment.body | Text, trim 후 1~2000 | plain text |
+| InsightComment.created_at/updated_at | aware datetime | 자동 시각 |
+| InsightComment.is_active | bool default true | 비활성 댓글 목록/직접조회 제외 |
+
+Post는 (is_active,created_at,id), (company,is_active,created_at,id), Comment는 (post,is_active,created_at,id) B-tree를 시작안으로 둔다. 기존 FK 인덱스와 중복은 migration MR에서 검토한다. 정렬 Post=-created_at,-id, Comment=created_at,id. 관리자는 운영 명령으로 숨김 가능하며 일반 PATCH/DELETE에서 타인 작성자 권한을 자동 우회하지 않는다. User 삭제 대신 비활성화를 우선한다. 좋아요/관심기업/추천저장은 선택 기능 때 별도 모델 검토한다.
+
+산업 주 분류 코드는 automotive_transport, electrical_electronics, semiconductor, machinery_equipment, chemical_materials, metal_steel, battery_energy, robotics_automation, bio_medical, food_consumer, textile_fashion, it_software다. 기존 검증 비상장 기업은 보존하되 최종 상장기업 120개 집계에서 제외한다.
+
+부분 날짜는 Python에서 구간 시작/끝·unknown fallback·id를 사용해 결정적으로 정렬하는 안을 유지하고 JSONB 전체 B-tree를 시간 인덱스로 보지 않는다. filed_at_precision 저장 필드는 v2에서 추가하되 기존 데이터가 있으면 출처로 backfill하고 불명은 unknown이다. 모델/마이그레이션 실제 적용은 별도다. 기존 길이·review_status·reviewed_by 삭제 정책 등 미정은 OPENAPI_REVIEW에 남아 있다.

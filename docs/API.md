@@ -1,6 +1,6 @@
-# MVP API 계약 v1
+# MVP API 계약 v2
 
-상태: 팀 검토·승인 대기, **모두 미구현**. 현재 config.urls는 비어 있다. 아래 JSON은 계약 예시이며 id/offset/점수는 미래 seed 예시다. 실제 DB 응답·실행 성공을 뜻하지 않는다. 공시 접수번호/짧은 양산 문구는 검증한 현대위아 원문 예를 사용한다. 데이터 상태와 선택 규칙은 [ERD.md](ERD.md), [RECOMMENDATION.md](RECOMMENDATION.md), [RAG.md](RAG.md)를 따른다.
+상태: 2026-12-10 통합 범위 사용자 승인, 세부 미정은 OPENAPI_REVIEW 참조, **모두 미구현**. 현재 config.urls는 비어 있다. 아래 JSON은 계약 예시이며 id/offset/점수는 미래 seed 예시다. 실제 DB 응답·실행 성공을 뜻하지 않는다. 공시 접수번호/짧은 양산 문구는 검증한 현대위아 원문 예를 사용한다. 데이터 상태와 선택 규칙은 [ERD.md](ERD.md), [RECOMMENDATION.md](RECOMMENDATION.md), [RAG.md](RAG.md)를 따른다.
 
 ## 1. 공통 규칙
 
@@ -8,7 +8,7 @@
 - 날짜 `YYYY-MM-DD`, datetime ISO-8601. as_of는 **KST 날짜 inclusive**이며 생략하면 서버 현재 KST 날짜. 미래 as_of는 400. 부분 사건 날짜는 `{value,precision}` 또는 null이다.
 - 모든 enum/수치 범위/알 수 없는 요청 필드는 serializer에서 검증한다. JSON 요청 body 최대 32KiB, text 질문 1~1,000자, years는 중복 제거한 1~3개 사업연도. 비밀키·클라이언트 임베딩·원문 URL 입력은 받지 않는다.
 - 목록은 page=1, page_size=20(최대 50), `{count,next,previous,results}`. next/previous는 상대 API URL 또는 null. 목록 정렬 기준은 각 항목에 고정한다.
-- public 읽기는 공개된 ready 데이터만, 계산 POST는 로그인 필수. 모든 POST에 CSRF 적용. 운영자 승인/수집용 공개 API는 만들지 않는다.
+- public 읽기는 공개된 ready 데이터만, 계산 POST는 로그인 필수. 모든 unsafe POST/PATCH/DELETE에 CSRF 적용. 운영자 승인/수집용 공개 API는 만들지 않는다.
 - 리소스 미존재는 404, 리소스는 있으나 분석 미준비는 409다. 부분 후보 누락은 200+warnings. 비동기 작업이 없으므로 202/job_id/polling 계약은 없다.
 
 오류 형식(모든 뷰·CSRF·DRF 예외에 공통 적용 예정):
@@ -33,7 +33,7 @@ DRF SessionAuthentication의 기본 unauthenticated 응답이 항상 401인 것�
 
 ### 인증과 CSRF
 
-Django 기본 username/session 인증. GET csrf로 토큰/쿠키를 받고 Axios는 credentials와 `X-CSRFToken`을 보낸다. signup/login은 익명 POST에도 csrf_protect를 강제한다. 로그인 시 토큰이 회전하므로 새 csrf_token을 응답하고 store에서 갱신한다. 비밀번호는 Django validator로 최소 8자, 숫자 전용·너무 흔한 값·사용자 정보 유사성을 검사할 예정이며 validator 설정도 구현 MR 범위다. frontend localStorage에 비밀번호/세션 키/API 키를 저장하지 않는다. [Django CSRF 안내](https://docs.djangoproject.com/en/5.2/howto/csrf/)와 [CSRF 토큰 회전](https://docs.djangoproject.com/en/5.2/ref/csrf/) 참고.
+Django 기본 username/session+CSRF 권고안이며 최종 인증 방식·origin은 미정이다. GET csrf로 토큰/쿠키를 받고 Axios는 credentials와 `X-CSRFToken`을 보낸다. signup/login은 익명 POST에도 csrf_protect를 강제한다. 로그인 시 토큰이 회전하므로 새 csrf_token을 응답하고 store에서 갱신한다. 비밀번호는 Django validator로 최소 8자, 숫자 전용·너무 흔한 값·사용자 정보 유사성을 검사할 예정이며 validator 설정도 구현 MR 범위다. frontend localStorage에 비밀번호/세션 키/API 키를 저장하지 않는다. [Django CSRF 안내](https://docs.djangoproject.com/en/5.2/howto/csrf/)와 [CSRF 토큰 회전](https://docs.djangoproject.com/en/5.2/ref/csrf/) 참고.
 
 ## 2. 엔드포인트 목록
 
@@ -153,7 +153,7 @@ query as_of만, body 없음. 미승인/없는 사례 404, 기준일 자료 없�
 
 ### GET /api/radar/evidence/{id}/
 
-id는 SourceBlock PK. query start/end는 둘 다 주거나 둘 다 생략, Unicode code point offset이며 생략하면 블록 전문. max 20,000자 fragment, 음수/범위 밖 400. 긴 블록은 총 길이와 next_start로 분할 조회한다. body 없음. quarantined·공개 불가 블록 404. 오래된 정정 전 블록도 출처 대조가 가능하되 버전 상태를 표시한다.
+id는 SourceBlock PK. query start/end는 둘 다 주거나 둘 다 생략, Unicode code point offset이며 생략하면 첫 [0,min(total_length,20000)) 조각. max 20,000자 fragment, 음수/범위 밖 400. 긴 블록은 총 길이와 next_start로 분할 조회한다. body 없음. quarantined·공개 불가 블록 404. 오래된 정정 전 블록도 출처 대조가 가능하되 버전 상태를 표시한다.
 
 ```json
 {"source_block_id":501,"company_id":2,"company_name":"현대위아","fiscal_year":2025,"rcept_no":"20260317000785","section_path":["II. 사업의 내용","7. 기타 참고사항"],"kind":"paragraph","text":"요청한 원문 구간","start":0,"end":10,"total_length":10,"next_start":null,"is_superseded":false,"source_url":"https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785"}
@@ -216,3 +216,58 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 ## 7. 프론트 계약 테스트
 
 목록 빈 상태, 비수집 기업, 다른 연도 fallback 금지, 401 로그인 이동, 403 CSRF 재확인(쓰기 자동 무한 재전송 금지), 409 처리 대기, 429 재시도 안내, 502/503/504 수동 재시도를 구분한다. source URL은 서버 생성값만 새 탭으로 열며 원문 text는 이스케이프한다. nullable 수치/단계를 0/실패/성공으로 바꾸지 않는다. 실제 구현 MR에서 serializer 예시 fixture와 API 테스트를 함께 추가하고 이후 변경은 양쪽 담당자가 계약을 먼저 갱신한다.
+
+
+## 8. v2 변경·추적
+
+기존 15개 operation 유지 + 커뮤니티 10개 = 25개 operation, 19개 path다. 아래 API ID는 openapi.yaml x-api-id와 동일하다. 별도의 문서 도구 endpoint는 업무 API 수에 포함하지 않는다. 모두 미구현이다. body는 JSON 32KiB 이하이며 character 길이 검증과 별개다. 공개 응답도 승인 데이터만 포함한다.
+
+| API ID | Method | Endpoint | 설명 | 인증/CSRF | 서비스 ID | 공식 ID |
+|---|---|---|---|---|---|---|
+| API-01 | GET | `/api/accounts/csrf/` | CSRF 초기화 | 공개 | IR-AUTH-01 | F1202/F1208/NF1202 |
+| API-02 | POST | `/api/accounts/signup/` | 회원가입 | 공개 + CSRF | IR-AUTH-01 | F1202/F1208/NF1202 |
+| API-03 | POST | `/api/accounts/login/` | 세션 로그인 | 공개 + CSRF | IR-AUTH-01 | F1202/F1208/NF1202 |
+| API-04 | POST | `/api/accounts/logout/` | 세션 로그아웃 | 회원 + CSRF | IR-AUTH-01 | F1202/F1208/NF1202 |
+| API-05 | GET | `/api/accounts/me/` | 현재 사용자 | 회원 | IR-AUTH-01 | F1202/F1208/NF1202 |
+| API-06 | GET | `/api/companies/` | 기업 검색 | 공개 | IR-COMP-01 | F1202/F1207/F1208 |
+| API-07 | GET | `/api/companies/{id}/` | 기업 기본정보 | 공개 | IR-COMP-02 | F1204/F1207/F1208 |
+| API-08 | GET | `/api/companies/{id}/reports/` | 기업 보고서 버전 목록 | 공개 | IR-COMP-02 | F1204/F1207/F1208 |
+| API-09 | GET | `/api/companies/{id}/changes/` | 사업 변화 타임라인 | 공개 | IR-CHANGE-01 | F1205/F1207/F1209 |
+| API-10 | GET | `/api/companies/{id}/cases/` | 기업 확장 사례 목록 | 공개 | IR-CHANGE-01 | F1205/F1207/F1209 |
+| API-11 | GET | `/api/radar/cases/{id}/` | 사업 확장 사례 상세 | 공개 | IR-CHANGE-01 | F1205/F1207/F1209 |
+| API-12 | GET | `/api/radar/evidence/{id}/` | 공시 원문 조각 조회 | 공개 | IR-EVID-01 | F1208 |
+| API-13 | POST | `/api/benchmark/similar/` | 현재·과거 유사 기업 계산 | 회원 + CSRF | IR-REC-01 | F1209 |
+| API-14 | POST | `/api/benchmark/recommendations/` | 신사업 검토 후보 계산 | 회원 + CSRF | IR-AI-01 | F1209/F1211 |
+| API-15 | POST | `/api/radar/chat/` | 선택 범위 RAG 질문 | 회원 + CSRF | IR-RAG-01 | F1207/F1208/F1211/NF1202 |
+| API-16 | GET | `/api/radar/posts/` | 게시글 목록 | 공개 | IR-COMM-01 | F1202/F1205/F1208/NF1202 |
+| API-17 | POST | `/api/radar/posts/` | 게시글 작성 | 회원 + CSRF | IR-COMM-01 | F1202/F1205/F1208/NF1202 |
+| API-18 | GET | `/api/radar/posts/{id}/` | 게시글 상세 | 공개 | IR-COMM-01 | F1202/F1205/F1208/NF1202 |
+| API-19 | PATCH | `/api/radar/posts/{id}/` | 본인 게시글 수정 | 회원 + CSRF | IR-COMM-01 | F1202/F1205/F1208/NF1202 |
+| API-20 | DELETE | `/api/radar/posts/{id}/` | 본인 게시글 비활성화 | 회원 + CSRF | IR-COMM-01 | F1202/F1205/F1208/NF1202 |
+| API-21 | GET | `/api/radar/posts/{id}/comments/` | 댓글 목록 | 공개 | IR-COMM-02 | F1202/F1205/F1208/NF1202 |
+| API-22 | POST | `/api/radar/posts/{id}/comments/` | 댓글 작성 | 회원 + CSRF | IR-COMM-02 | F1202/F1205/F1208/NF1202 |
+| API-23 | PATCH | `/api/radar/comments/{id}/` | 본인 댓글 수정 | 회원 + CSRF | IR-COMM-02 | F1202/F1205/F1208/NF1202 |
+| API-24 | DELETE | `/api/radar/comments/{id}/` | 본인 댓글 비활성화 | 회원 + CSRF | IR-COMM-02 | F1202/F1205/F1208/NF1202 |
+| API-25 | GET | `/api/radar/comments/{id}/` | 댓글 상세 | 공개 | IR-COMM-02 | F1202/F1205/F1208/NF1202 |
+
+### 커뮤니티 상세 계약
+
+서비스 요구사항 IR-COMM-01/02, US-08, AC-08, 공식 F1202/F1205/F1208/NF1202. 작성자 서버 지정·읽기 공개·쓰기 회원·수정/삭제 작성자만. 관리자는 일반 작성자 endpoint를 우회하지 않고 별도 운영 숨김 명령 사용. 비활성 부모/글/댓글은 404다.
+
+- 게시글 목록 query: q(0~100자, 제목/본문 부분 일치), company_id(선택·양의 ID), page/page_size. company_id가 유효 형식이지만 존재하지 않으면 404, 존재하나 글이 없으면 빈 results. Post는 -created_at,-id, Comment는 created_at,id 정렬. 페이지는 공통 1/20·최대 50이며 잘못된/범위 밖 페이지는 400(데이터 0일 때 1페이지는 정상 빈 목록).
+- 생성 body: `{title,body,company_id?}`. title trim 1~200, body trim 1~10000. company_id는 생략/null 가능, 지정 시 실제 Company를 확인한다.
+- 게시글 PATCH: title/body/company_id 중 하나 이상. 생략 필드는 유지, company_id=null로 연결 해제. author/is_active/시각 입력 금지.
+- 댓글 목록 GET은 page/page_size만. 댓글 생성/PATCH body `{body}` trim 1~2000, post/author 입력 금지.
+- 생성 201·조회/수정 200·DELETE 204(body 없음), 검증 400·익명 쓰기 401·CSRF/타인 403·비공개/미존재 404. DELETE는 is_active=false, 물리 삭제 아님. 알 수 없는 필드 거절.
+- Post 응답 `{id,author:{id,username},company_id,title,body,created_at,updated_at}`. Comment 응답 `{id,post_id,author:{id,username},body,created_at,updated_at}`. 목록은 공통 페이지 외피. email·암호·비활성 상태는 노출하지 않는다. 상세 요청 query/body 없음.
+
+### 기존 응답 보완
+
+- Report.filed_at_precision은 date/datetime/unknown 저장값으로 서버 연결한다. 자정에서 정밀도를 추측하지 않는다.
+- 추천 query.rcept_no를 필수 추가한다. 같은 선택 스냅샷의 실제 접수번호다.
+- 각 추천에 explanation `{status:ready|unavailable,facts:[],inference:string|null,unknowns:[],evidence:Citation[]}`를 필수 추가한다. 실패 시 unavailable·빈 배열/null과 warning, 기본 계산 결과는 유지한다. AI가 후보/점수/순위를 만들거나 바꾸지 않는다. 금액/시간·근거 검증은 AI_DESIGN을 따른다.
+- Citation은 기존 6개 필드를 유지하고 선택 start/end(항상 쌍), is_superseded를 추가한다. 모두 서버 계산이며 원문 offset 필요 시 evidence API로 조회한다. offset 없이 quote 인용 검사를 생략하지 않는다.
+- 긴 evidence에서 start/end 생략은 첫 20000자 이내 조각이다. 다음 조각은 next_start를 사용한다. 정상 nonempty 블록에서 start<end·상한·원문 길이를 검증한다.
+- 내부 data_pending은 공개 409 analysis_not_ready, 공급자 설정/한도/크레딧/일시 실패는 503 ai_unavailable로 매핑한다. timeout 504, 인용 차단 502는 유지한다.
+
+타임라인·사례 상세는 현재 명시된 두 DTO를 보존한다. 공통 구조 통일/축약형의 의미는 E02 미정이므로 모델 구현 전에 합의한다. 모든 미정이 해결된 최종 serializer라고 보고하지 않는다.

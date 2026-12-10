@@ -1,12 +1,12 @@
 # 최종 개발 설계안과 문서 안내
 
-2026-12-07 작성. **팀 검토·승인 전 설계 계약**이다. 아래 기능·모델·관리 명령·화면은 아직 구현되지 않았다. 실제 초기 실행은 [SETUP.md](SETUP.md), 검증 이력은 [ENVIRONMENT_CHECK.md](ENVIRONMENT_CHECK.md)를 따른다. README.md의 서비스 기획은 보존한다.
+2026-12-10 v2 반영. **통합 기획과 문서 공유는 사용자 승인**, 서비스는 미구현이다. 세부 미정은 OPENAPI_REVIEW를 따른다. 아래 기능·모델·관리 명령·화면은 아직 구현되지 않았다. 실제 초기 실행은 [SETUP.md](SETUP.md), 검증 이력은 [ENVIRONMENT_CHECK.md](ENVIRONMENT_CHECK.md)를 따른다. README.md의 서비스 기획은 보존한다.
 
 ## 1. MVP와 경계
 
-MVP는 회원가입/로그인, 기업 검색/기본정보, 현재/과거 유사 기업, 사업 변화 타임라인, 실제 확장 사례 기반 신사업 검토 후보, 공시 근거, 선택 기업·사례 범위의 RAG다. 추천은 성공 가능성 예측이 아니다. 원문 공개는 보고서 링크·근거 문장 제공을 뜻하며 보고서 파일 다운로드 기능과 다르다.
+MVP는 공시 수집·LLM 구조화·임베딩·회원가입/로그인/로그아웃·기업 연결 게시글/댓글 CRUD·작성자 권한·페이지네이션, 기업 검색/기본정보, 현재/과거 유사 기업, 사업 변화 타임라인, 실제 확장 사례 기반 신사업 검토 후보, 공시 근거, 선택 기업·사례 범위의 RAG다. 추천은 성공 가능성 예측이 아니다. 원문 공개는 보고서 링크·근거 문장 제공을 뜻하며 보고서 파일 다운로드 기능과 다르다.
 
-재무 차트·관심 기업·보고서 다운로드·대화 저장·사용자 자유 입력 기업 분석은 선택/후속 기능이다. 비수집 기업은 검색 결과에서 분석 미지원으로 표시하고 웹 요청 안에서 즉석 수집·구조화하지 않는다. 기업 수보다 근거가 검토된 사례의 완성을 우선한다.
+재무 차트·관심 기업·보고서 다운로드·대화 저장·사용자 자유 입력 기업 분석은 선택/후속 기능이다. 비수집 기업은 검색 결과에서 분석 미지원으로 표시하고 웹 요청 안에서 즉석 수집·구조화하지 않는다. 120개사·2021~2025·600건 수집/500건 이상 유효 목표와 근거 승인 수량을 따로 관리한다.
 
 | 결정 기준 | 검증 결과 | 설계 반영 |
 |---|---|---|
@@ -26,7 +26,7 @@ flowchart LR
     U[브라우저 Vue] -->|상대 경로 /api| V[Vite 개발 프록시]
     V --> D[Django DRF 로컬]
     D --> P[Docker PostgreSQL pgvector]
-    D -->|질문 임베딩과 답변만| G[GMS]
+    D -->|질문·답변·후보 설명| G[GMS]
     C[수동 Management Command] --> O[OpenDART]
     C --> F[data 원문 파일]
     C --> G
@@ -35,7 +35,7 @@ flowchart LR
 
 DB만 Compose, Django는 로컬 Python 3.12, Vue는 로컬 Node 24.18.0에서 실행한다. 모델은 gpt-6-luna / text-embedding-3-small(1536차원)이다. 데이터 처리는 requests/lxml/Python, 검색은 SQL exact cosine+Python 키워드 점수/RRF를 우선한다. LangChain/LangGraph/Redis/Celery/FastAPI/새 외부 API는 보류한다.
 
-현재 설치는 Django 5.2.20/DRF 3.16.1/Vue 3/Vite 6.4.6, PostgreSQL 16.16/pgvector 0.8.7이다. Pinia/Axios/Router 및 pytest/pytest-django는 **확정한 목표 스택이지만 아직 의존성에 없다**. 승인 후 관련 MR에서 버전을 확인·고정해 추가한다. 현재 테스트는 unittest 16개이며 pytest 검증 완료로 바꿔 쓰지 않는다.
+현재 설치는 Django 5.2.20/DRF 3.16.1/Vue 3/Vite 6.4.6, PostgreSQL 16.16/pgvector 0.8.7이다. Pinia/Axios/Router 및 pytest/pytest-django는 **확정한 목표 스택이지만 아직 의존성에 없다**. 승인 후 관련 MR에서 버전을 확인·고정해 추가한다. 현재 오프라인 테스트는 scripts 16개+설정 3개이며 pytest 검증 완료로 바꿔 쓰지 않는다.
 
 Vite 설정의 현재 `/api → http://127.0.0.1:8000` 프록시는 Host 기본 동작을 유지한다. 향후 인증 MR에서 `http://127.0.0.1:5173` 및 `http://localhost:5173`를 명시적인 CSRF 신뢰 origin으로 설정하고 POST까지 검증한다. CORS 무조건 허용이나 csrf_exempt로 해결하지 않는다. 개발 중 두 호스트를 섞지 않는다. 배포는 Vue 정적 결과와 `/api`를 같은 HTTPS origin으로 제공하는 단일 서버 구성을 목표로 하되 호스팅·도메인은 미정이다. Vite 프록시는 배포 서버가 아니다.
 
@@ -45,7 +45,7 @@ Vite 설정의 현재 `/api → http://127.0.0.1:8000` 프록시는 Host 기본 
 |---|---|---|
 | accounts | Django 기본 User 기반 인증·세션·CSRF | 분석 앱에 의존하지 않음 |
 | companies | 기업 원장·기본정보·검색·DART HTTP 클라이언트 | 다른 도메인 모델을 소유하지 않음 |
-| industry_radar | 보고서·블록·스냅샷·사례/단계·청크, 오프라인 처리와 RAG | Company를 참조 |
+| industry_radar | 보고서·블록·스냅샷·사례/단계·청크, 오프라인 처리·RAG·InsightPost/InsightComment | Company를 참조 |
 | benchmark | 현재/과거 유사도·신사업 후보 계산, 결과 저장 테이블 없음 | companies/industry_radar를 읽음 |
 | common | 필요한 공통 예외/메타데이터 검증 함수만 | 새로운 앱 등록/범용 프레임워크로 확장하지 않음 |
 
@@ -60,7 +60,7 @@ Vite 설정의 현재 `/api → http://127.0.0.1:8000` 프록시는 Host 기본 
 | [DATA_PIPELINE.md](DATA_PIPELINE.md) | 오프라인 단계·재시도·관리 명령·공통 데이터 재현 |
 | [RECOMMENDATION.md](RECOMMENDATION.md) | 현재/과거 시간 경계·유사도·후보·중복·부족 처리 |
 | [RAG.md](RAG.md) | 검색·문맥·생성·출처 검증·호출 실패 |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Vue 구조·기능별 분담·15일 일정·MR·완료 기준 |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Vue 구조·기능별 분담·14일 일정·MR·완료 기준 |
 | [INSTALLATION.md](INSTALLATION.md) | 빈 Windows PC에서 기본 도구 설치 |
 | [SETUP.md](SETUP.md) | clone·환경변수·DB/Django/Vue 실행 |
 | [DAILY_WORKFLOW.md](DAILY_WORKFLOW.md) | 일상 시작·종료·Git |
@@ -68,10 +68,16 @@ Vite 설정의 현재 `/api → http://127.0.0.1:8000` 프록시는 Host 기본 
 
 ## 5. 기존 초안에서 명확해진 점
 
-- custom User를 추가하지 않고 이미 마이그레이션된 Django 기본 User를 유지한다. 로그인은 username, 인증은 session+CSRF다. JWT 라이브러리를 추가하지 않는다.
+- custom User를 추가하지 않고 이미 마이그레이션된 Django 기본 User를 유지한다. 로그인은 username, 세션+CSRF가 권고안이며 최종 방식은 팀·배포 origin 확인 전이다. JWT 라이브러리를 추가하지 않는다.
 - BusinessChange 한 행에 비교 전후 보고서·단계를 모두 넣는 초안 대신 BusinessCase+CaseObservation으로 반복 사례와 단계 관찰을 분리한다.
 - 근거 테이블과 임베딩 전용 테이블을 각각 늘리지 않는다. 원문 블록은 별도 저장하고 근거는 블록 ID·offset JSON으로 참조한다. 스냅샷/청크에 각각 목적별 벡터를 둔다.
 - 하이브리드 검색을 선택 기능에서 MVP 검색 방식으로 올린다. 검증되지 않은 기술별 가중합은 최종 점수식에서 제외한다.
 - 현재 `models.py`/URLs는 비어 있다. 문서에 있는 API·세션 설정·관리 명령·화면은 승인 후 구현한다. 기존 DB 삭제/마이그레이션 초기화가 필요한 결정은 없다.
 
 승인 후 순서는 공통 모델·인증 계약 → 작은 공통 데이터셋 적재 → 기업 상세/근거 → 스냅샷/사례 → 추천 → RAG → 통합/배포다. 위험과 일정 축소 기준은 DEVELOPMENT_PLAN.md에서 관리한다.
+
+## v2 문서 지도·구현 경계
+
+PROJECT_PLAN은 확정 범위, REQUIREMENTS/USER_STORIES/TRACEABILITY는 공식→기능→AC→테스트, UI_UX는 화면·상태·경로, AI_DESIGN은 프롬프트·출력, GIT_SECURITY는 협업·보안의 기준이다. 기존 앱을 재사용하고 community 새 앱을 만들지 않는다. services를 parsing/extraction/retrieval/community 등 실제 기능으로 분리하되 범용 Job 프레임워크를 만들지 않는다.
+
+추천 설명은 적격 사례에서만 온라인 GMS 보조 생성한다. 오프라인 구조화·임베딩은 관리 명령이다. 전체 보고서 즉석 수집·구조화를 웹 요청에 넣지 않는다. 산업 분류는 검색/설명용이며 같은 산업 강제 필터가 아니다. Docker 불가 팀원은 같은 PostgreSQL/pgvector 설치·마이그레이션·벡터/seed를 별도 검증한다. 현재 Compose가 기존 검증 경로다.
