@@ -16,7 +16,7 @@ companies 모델/migration은 B, industry_radar 분석은 A가 소유한다. 커
 
 DART_API_KEY, GMS_KEY, DJANGO_SECRET_KEY, DB_PASSWORD와 연결 정보는 서버 .env에 둔다. 기존 .env를 덮어쓰지 않는다. .env.example은 이름과 안전한 예시만, .gitignore는 .env·venv·node_modules·원문·processed·캐시를 제외한다. 프론트 VITE_*에는 공개 가능한 URL/표시 설정만 둔다. 인증키가 포함된 URL·provider body·질문 원문·암호를 로그에 남기지 않고 request_id·usage·안전 code만 기록한다.
 
-공식 PDF 원본과 Word/Excel 빈 원본을 저장소에 복제하지 않는다. 작성본의 노출 범위와 원문/fixture 재배포 조건을 확인한다. GitLab 접근 제어가 데이터 이용 허락을 자동 보장하지 않는다.
+공식 PDF 원본을 저장소에 복제하지 않는다. 사용자가 master의 outputs에 제공한 Word/Excel 양식은 원본 그대로 보존하고 작성본을 분리한다. 작성본의 노출 범위와 원문/fixture 재배포 조건을 확인한다. GitLab 접근 제어가 데이터 이용 허락을 자동 보장하지 않는다.
 
 ## 인증·인가
 

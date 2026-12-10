@@ -20,11 +20,12 @@ from openapi_spec_validator import validate
 
 ROOT=Path(__file__).resolve().parents[2]
 DOCS=ROOT/'docs'
+OUT=ROOT/'outputs'/'작성본'
 
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--templates',required=True,type=Path)
+    parser.add_argument('--templates',default=ROOT/'outputs',type=Path)
     args=parser.parse_args()
     result={}
     spec=yaml.safe_load((DOCS/'openapi.yaml').read_text(encoding='utf-8'))
@@ -68,7 +69,7 @@ def main():
 
     missing=[]
     links=0
-    for file in [ROOT/'README.md',ROOT/'gkw_README.md']+list(DOCS.rglob('*.md')):
+    for file in [ROOT/'README.md',ROOT/'gkw_README.md',ROOT/'outputs/README.md']+list(DOCS.rglob('*.md')):
         for target in re.findall(r'\[[^\]]*\]\(([^)]+)\)',file.read_text(encoding='utf-8')):
             if re.match(r'^(https?://|mailto:|#)',target):continue
             target=unquote(target.strip('<>').split('#')[0])
@@ -87,11 +88,11 @@ def main():
     assert len([n for n in tables if n.startswith(('companies_','industry_radar_'))])==9
     result['erd']='9 domain tables + auth/session; FK endpoints checked (not full DBML grammar validation)'
 
-    manifest=json.loads((DOCS/'submission/manifest.json').read_text(encoding='utf-8'))
+    manifest=json.loads((OUT/'manifest.json').read_text(encoding='utf-8'))
     for relative,digest in manifest['sources'].items():
         assert hashlib.sha256((ROOT/relative).read_text(encoding='utf-8').encode('utf-8')).hexdigest()==digest,relative
     for name,digest in manifest['outputs'].items():
-        file=DOCS/'submission'/name
+        file=OUT/name
         assert hashlib.sha256(file.read_bytes()).hexdigest()==digest
         with ZipFile(file) as archive:
             assert archive.testzip() is None
@@ -102,18 +103,20 @@ def main():
         assert hashlib.sha256((args.templates/name).read_bytes()).hexdigest()==digest
     result['packages']='DOCX/XLSX ZIP CRC + XML + source/output/template SHA-256 pass'
 
-    doc=Document(next((DOCS/'submission').glob('*.docx')))
+    doc=Document(next(OUT.glob('*.docx')))
     content='\n'.join(p.text for p in doc.paragraphs)+'\n'+'\n'.join(c.text for t in doc.tables for row in t.rows for c in row.cells)
     for heading in ['0. 팀 구성','1. 프로젝트 개요','2. 작업 분해 및 계획','3. 데이터 탐색','4. 프로젝트 구조','5. 화면 설계','6. API 명세']:
         assert heading in content,heading
     for n in range(1,26):assert f'API-{n:02}' in content
     assert len(doc.inline_shapes)==3
+    assert '구미1반 3조' in content
     result['word_content']=f'7 sections / 25 API IDs / {len(doc.tables)} tables / 3 diagrams / unknown names and dates retained'
 
-    book=load_workbook(next((DOCS/'submission').glob('*.xlsx')))
+    book=load_workbook(next(OUT.glob('*.xlsx')))
     original=load_workbook(next(args.templates.glob('*.xlsx')))
     sheet=book.worksheets[1]
     orig=original.worksheets[1]
+    assert '구미1반 3조' in sheet['B3'].value
     assert book.sheetnames[:3]==original.sheetnames
     assert sheet.freeze_panes==orig.freeze_panes
     assert len(sheet.conditional_formatting)==len(orig.conditional_formatting)

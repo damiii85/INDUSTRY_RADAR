@@ -4,8 +4,8 @@
   "status": "검토용 작성본·서비스 미구현·날짜/이름 미정",
   "source_hash_normalization": "UTF-8 text with LF newlines (Git checkout CRLF independent)",
   "templates": {
-    "(템플릿)지역n반_n조_프로젝트명.docx": "f1588f57ac7f63627895db91660039bb1e30a84cdcce6fa340a622cb1d7ff78b",
-    "(템플릿)지역n반_n조_간트차트.xlsx": "936075f88e34ce3b1557808c233d5ea7b26a4c97f51ea843ef283a9f76b3f40b"
+    "구미1반_3조_프로젝트명.docx": "f1588f57ac7f63627895db91660039bb1e30a84cdcce6fa340a622cb1d7ff78b",
+    "구미1반_3조_간트차트.xlsx": "936075f88e34ce3b1557808c233d5ea7b26a4c97f51ea843ef283a9f76b3f40b"
   },
   "sources": {
     "docs/AI_DESIGN.md": "55c44b9342321d96320bc8f3cb3105eed3690396fe3d1ac0a0b89c14947d2bea",
@@ -16,14 +16,14 @@
     "docs/DAILY_WORKFLOW.md": "7b2ada2c557827308c6de8d55c4e6a652c2aa8f570db4e69ebccd67f2d0c7c74",
     "docs/DART_VALIDATION.md": "87036cea6e06634535f2ce74a1c85fb79c55218cec33d1e5958b93fac3224d26",
     "docs/DATA_PIPELINE.md": "d229e91512e49ca8b12f1a0cd9c3110e87247675bc5940c787043304636963d4",
-    "docs/DESIGN_VALIDATION.md": "a30ea4165389d6a40f9e4896d9db37c32ab26621bbe83bc3aaa867df14bc8f14",
+    "docs/DESIGN_VALIDATION.md": "4e76ae145fae4101a8207d76bde4c7db20311869bc1542cc83e2eebe68477b21",
     "docs/DEVELOPMENT_PLAN.md": "7f7438294c7466ccbd1607509f3c2612bcb590598da5bc4cecd533d23497639c",
     "docs/ENVIRONMENT_CHECK.md": "76d87234a1bd9d6d67b405de69384a2c4e49264cbf9aac975c8170be70bdbc68",
     "docs/ERD.md": "85d565e001eedb896ef5491c8c3aa81f86597f3f0355ddb1d0ba2de92370b58e",
-    "docs/GIT_SECURITY.md": "77c2c790791d17b35587c53106ead48cbd8864dd5f5313bce656bbe93aa0ae5d",
+    "docs/GIT_SECURITY.md": "f778a1c47e90ed968bb3b419f0d42786cb9b312e651e67fcc86254b89bebf8f5",
     "docs/INSTALLATION.md": "06ab338d62d6239635aa47392cfdcda4a6f310f3d62caf56fb15eef4fa4e101c",
     "docs/OPENAPI_REVIEW.md": "7ba5c27afcb3aeaacdef7f12ca383c2367b169bda20a5e86f0f1665ab33b43bd",
-    "docs/PROJECT_PLAN.md": "b26b9ba2f388ee6dcddebf1342b533f5128691a44d005c89fe219d06f6bb49c6",
+    "docs/PROJECT_PLAN.md": "f98b27b4ed2f6aaf446511410ab3379bbd5e6a30d560eed86578bf72f56a5d35",
     "docs/RAG.md": "0e32fcaf895cec2953606867cd6d30fd8b97f353a5b82c2f6d6b0030e108aa7f",
     "docs/RAG_VALIDATION.md": "4dd440d3cf1d4e44321ba057f8a929d47cd51ee89fd566fdebeb955cdfc8f660",
     "docs/RECOMMENDATION.md": "1ad6f7b22c38ce3e38ecc2d4a9edda756914b759f7ae6230b6ffac6d4c3a1913",
@@ -41,7 +41,7 @@
     "docs/openapi.yaml": "d6d1aeafe37bc334dc02e70e6cfe94ce232f98e0e2d1fe57c42d016b4e464bbb"
   },
   "outputs": {
-    "지역n반_n조_INDUSTRY_RADAR.docx": "fb9aa754c05090deeb4c4d6cd33f17c204feba0740c1d61263ad9cc56bc24761",
-    "지역n반_n조_간트차트.xlsx": "364e2b2042a8da3ee388fd951ed905bc09f16c622c0a41c7111a3b29f52af525"
+    "구미1반_3조_INDUSTRY_RADAR.docx": "c75d3209005b54e278c34cb33ff327eee55eefa5cfc085ef5f356da530a0f93d",
+    "구미1반_3조_간트차트.xlsx": "c93121b5c380e9d9a973cf135bde74b4562cce204c6144b8cb411ba22b37fc76"
   }
 }

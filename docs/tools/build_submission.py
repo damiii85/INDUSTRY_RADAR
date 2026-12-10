@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / 'docs'
-OUT = DOCS / 'submission'
+OUT = ROOT / 'outputs' / '작성본'
 DESIGN = DOCS / 'design'
 
 
@@ -259,9 +259,9 @@ def word(template):
     doc.core_properties.last_modified_by = 'INDUSTRY RADAR'
     doc.add_heading('INDUSTRY RADAR', 0)
     doc.add_paragraph('유사 기업 사례 기반 AI 신사업 추천 서비스 · 설계 v2 · 2026-12-10')
-    doc.add_paragraph('검토용 작성본. 서비스 미구현. 실제 날짜·팀원명·지역/반/조·500개 인정 단위 미정. 600건/500건은 목표이며 실제 검증은 5개사·15건이다.')
+    doc.add_paragraph('검토용 작성본. 구미1반 3조(제공 양식 파일명 기준). 서비스 미구현. 실제 날짜·팀원명·500개 인정 단위 미정. 600건/500건은 목표이며 실제 검증은 5개사·15건이다.')
     doc.add_heading('0. 팀 구성', 1)
-    table(doc, [['구분', '이름', '역할'], ['팀장/PM', '미정', '대표 제출·계약 조율 (확정 필요)'], ['담당 A', '미정', '데이터·구조화·임베딩·추천·변화·AI/RAG·평가'], ['담당 B', '미정', '인증·기업/커뮤니티 API·Vue·RAG UI·E2E']])
+    table(doc, [['구분', '이름', '역할'], ['지역/반/조', '구미1반 3조', 'master의 제공 양식 파일명 기준'], ['팀장/PM', '미정', '대표 제출·계약 조율 (확정 필요)'], ['담당 A', '미정', '데이터·구조화·임베딩·추천·변화·AI/RAG·평가'], ['담당 B', '미정', '인증·기업/커뮤니티 API·Vue·RAG UI·E2E']])
     sections = [
         ('1. 프로젝트 개요', ['PROJECT_PLAN.md', 'REQUIREMENTS.md', 'USER_STORIES.md', 'AI_DESIGN.md', 'BENCHMARKING.md']),
         ('2. 작업 분해 및 계획', ['DEVELOPMENT_PLAN.md']),
@@ -277,7 +277,7 @@ def word(template):
         if title.startswith('2.'):
             tasks = load_tasks()
             table(doc, [list(tasks[0])] + [list(t.values()) for t in tasks])
-            doc.add_paragraph('간트차트 원본: 지역n반_n조_간트차트.xlsx. 실제 개발일 입력 전이며 상태·진행률은 계획이다.')
+            doc.add_paragraph('간트차트 작성본: outputs/작성본/구미1반_3조_간트차트.xlsx. 실제 개발일 입력 전이며 상태·진행률은 계획이다.')
         if title.startswith('4.'):
             for name in ['ERD-v2', 'use-case']:
                 doc.add_picture(str(DESIGN / (name+'.png')), width=Inches(6.1))
@@ -300,7 +300,7 @@ def word(template):
     doc.add_heading('부록: 요구사항 추적·미해결 계약', 1)
     markdown(doc, 'TRACEABILITY.md')
     doc.add_paragraph('기존 세부 계약의 미정/변경 이력은 docs/OPENAPI_REVIEW.md를 함께 검토한다. 최종 제출 전 Word/Excel 실제 앱에서 재계산·레이아웃·그림·페이지를 확인한다.')
-    filename = OUT/'지역n반_n조_INDUSTRY_RADAR.docx'
+    filename = OUT/'구미1반_3조_INDUSTRY_RADAR.docx'
     doc.save(filename)
     return filename
 
@@ -320,7 +320,7 @@ def excel(template):
     validation.showErrorMessage=True
     calendar.add_data_validation(validation)
     validation.add('B2:B15')
-    sheet['B3']='미정 (지역/반/조)'
+    sheet['B3']='구미1반 3조 (제공 양식 파일명 기준)'
     sheet['H3']='미정'
     sheet['B4']='INDUSTRY RADAR · 14개 개발 가능일 · 설계 v2'
     sheet['H4']=None
@@ -387,16 +387,16 @@ def excel(template):
     book.calculation=CalcProperties(calcId=191029,fullCalcOnLoad=True,forceFullCalc=True)
     book.properties.creator='INDUSTRY RADAR 팀 (실명 미정)'
     book.properties.lastModifiedBy='INDUSTRY RADAR'
-    filename=OUT/'지역n반_n조_간트차트.xlsx'
+    filename=OUT/'구미1반_3조_간트차트.xlsx'
     book.save(filename)
     return filename
 
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--templates',required=True,type=Path)
+    parser.add_argument('--templates',default=ROOT/'outputs',type=Path)
     args=parser.parse_args()
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True,exist_ok=True)
     templates=[next(args.templates.glob('*.docx')),next(args.templates.glob('*.xlsx'))]
     diagrams()
     outputs=[word(templates[0]),excel(templates[1])]
