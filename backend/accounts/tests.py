@@ -1,0 +1,114 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import AccessToken
+
+from .models import AccountProfile
+
+
+class AuthenticationTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.csrf = self.client.get("/api/accounts/csrf/").data["csrf_token"]
+        self.payload = {
+            "login_id": "radar_member", "password": "Sample-Secret!52",
+            "password_confirm": "Sample-Secret!52",
+            "email": "member@example.com",
+        }
+
+    def post(self, path, data):
+        return self.client.post(
+            "/api/accounts/" + path + "/", data, format="json",
+            HTTP_X_CSRFTOKEN=self.csrf,
+        )
+
+    def signup(self):
+        return self.post("signup", self.payload)
+
+    def login(self):
+        response = self.post("login", {
+            "login_id": self.payload["login_id"], "password": self.payload["password"],
+        })
+        if response.status_code == 200:
+            self.csrf = response.data["csrf_token"]
+        return response
+
+    def test_signup_hashes_password_and_creates_profile_without_company(self):
+        response = self.signup()
+        self.assertEqual(response.status_code, 201)
+        user = get_user_model().objects.get(username="radar_member")
+        self.assertTrue(user.check_password(self.payload["password"]))
+        self.assertNotEqual(user.password, self.payload["password"])
+        self.assertTrue(AccountProfile.objects.get(user=user).nickname.startswith("탐색자_"))
+        self.assertEqual(response.data["user"]["login_id"], "radar_member")
+        self.assertNotIn("username", response.data["user"])
+        self.assertFalse(hasattr(user, "company_profile"))
+        self.assertNotIn("password", response.data["user"])
+
+    def test_invalid_signup_inputs_and_duplicate(self):
+        for patch in ({"login_id": " "}, {"username": "legacy"}, {"nickname": "임의닉네임"}, {"email": "bad"}, {"password_confirm": "different"}, {"is_staff": True}, {"password": "12345678", "password_confirm": "12345678"}):
+            response = self.post("signup", {**self.payload, **patch})
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn("error", response.data)
+        self.assertEqual(get_user_model().objects.count(), 0)
+        self.signup()
+        self.assertEqual(self.signup().status_code, 400)
+
+    def test_csrf_required_on_all_cookie_endpoints(self):
+        for endpoint in ("signup", "login", "token/refresh", "logout"):
+            response = self.client.post("/api/accounts/" + endpoint + "/", {}, format="json")
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["error"]["code"], "csrf_failed")
+
+    def test_login_refresh_rotation_logout_and_me(self):
+        self.signup()
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        cookie_name = settings.JWT_REFRESH_COOKIE_NAME
+        self.assertTrue(response.cookies[cookie_name]["httponly"])
+        self.assertEqual(response.cookies[cookie_name]["path"], "/api/accounts/")
+        self.assertNotIn("refresh", response.data)
+        old_refresh = self.client.cookies[cookie_name].value
+        access = response.data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer " + access)
+        self.assertEqual(self.client.get("/api/accounts/me/").status_code, 200)
+        self.client.credentials()
+        self.assertEqual(self.post("token/refresh", {}).status_code, 200)
+        new_refresh = self.client.cookies[cookie_name].value
+        self.assertNotEqual(old_refresh, new_refresh)
+        self.client.cookies[cookie_name] = old_refresh
+        self.assertEqual(self.post("token/refresh", {}).status_code, 401)
+        self.client.cookies[cookie_name] = new_refresh
+        self.assertEqual(self.post("logout", {}).status_code, 204)
+        self.assertEqual(self.post("logout", {}).status_code, 204)
+        self.client.cookies[cookie_name] = new_refresh
+        self.assertEqual(self.post("token/refresh", {}).status_code, 401)
+
+    def test_bad_credentials_and_disabled_user(self):
+        self.assertEqual(self.login().status_code, 401)
+        self.signup()
+        self.login()
+        get_user_model().objects.update(is_active=False)
+        self.assertEqual(self.post("token/refresh", {}).status_code, 401)
+        self.assertEqual(self.login().status_code, 401)
+
+    def test_anonymous_invalid_expired_token_and_wrong_method(self):
+        self.assertEqual(self.client.get("/api/accounts/me/").status_code, 401)
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer invalid")
+        self.assertEqual(self.client.get("/api/accounts/me/").status_code, 401)
+        self.signup()
+        user = get_user_model().objects.get()
+        expired = AccessToken.for_user(user)
+        expired.set_exp(lifetime=timedelta(seconds=-1))
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer " + str(expired))
+        self.assertEqual(self.client.get("/api/accounts/me/").status_code, 401)
+        self.assertEqual(self.client.get("/api/accounts/login/").status_code, 405)
+
+    def test_auth_rate_limit(self):
+        statuses = [self.login().status_code for _ in range(21)]
+        self.assertEqual(statuses[-1], 429)

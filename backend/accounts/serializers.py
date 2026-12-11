@@ -1,0 +1,83 @@
+import secrets
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from rest_framework import serializers
+
+from .models import AccountProfile
+
+User = get_user_model()
+
+
+class StrictSerializer(serializers.Serializer):
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError({
+                    key: ["허용하지 않는 항목입니다."] for key in sorted(unknown)
+                })
+        return super().to_internal_value(data)
+
+
+class SignupSerializer(StrictSerializer):
+    login_id = serializers.CharField(
+        max_length=150, validators=User._meta.get_field("username").validators,
+    )
+    password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+    password_confirm = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+    email = serializers.EmailField(max_length=254)
+
+    def validate_login_id(self, value):
+        if User.objects.filter(username=value).exists():
+            raise serializers.ValidationError("사용할 수 없는 아이디입니다.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirm"]:
+            raise serializers.ValidationError({"password_confirm": ["비밀번호가 일치하지 않습니다."]})
+        candidate = User(username=attrs["login_id"], email=attrs["email"])
+        try:
+            validate_password(attrs["password"], candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": exc.messages}) from exc
+        return attrs
+
+    def create(self, validated_data):
+        data = dict(validated_data)
+        data.pop("password_confirm")
+        data["username"] = data.pop("login_id")
+        nickname = "탐색자_" + secrets.token_hex(4)
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(**data)
+                AccountProfile.objects.create(user=user, nickname=nickname)
+        except IntegrityError as exc:
+            raise serializers.ValidationError({"login_id": ["사용할 수 없는 아이디입니다."]}) from exc
+        return user
+
+
+class LoginSerializer(StrictSerializer):
+    login_id = serializers.CharField(max_length=150)
+    password = serializers.CharField(trim_whitespace=False, max_length=128, write_only=True)
+
+
+class EmptySerializer(StrictSerializer):
+    pass
+
+
+class UserSerializer(serializers.ModelSerializer):
+    login_id = serializers.CharField(source="username", read_only=True)
+    nickname = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ["id", "login_id", "email", "nickname"]
+
+    def get_nickname(self, user):
+        try:
+            return user.account_profile.nickname
+        except AccountProfile.DoesNotExist:
+            return None
