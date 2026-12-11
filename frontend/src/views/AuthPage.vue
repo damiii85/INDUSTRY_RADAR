@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import officeImage from '../assets/auth-deep-blue.png'
+import { login, signup as register } from '../auth'
 
 const props = defineProps({
   signup: Boolean,
@@ -8,18 +9,47 @@ const props = defineProps({
 const title = props.signup ? '회원가입' : '로그인'
 const message = ref('')
 const mismatch = ref(false)
+const pending = ref(false)
+const fields = ref({})
 
 document.title = `${title} | Industry Radar`
 
-function submit(event) {
+async function submit(event) {
+  if (pending.value) return
+  const element = event.currentTarget
   const form = new FormData(event.currentTarget)
+  fields.value = {}
   mismatch.value = props.signup && form.get('password') !== form.get('password_confirm')
   if (mismatch.value) {
     message.value = '비밀번호와 비밀번호 확인이 일치하지 않습니다.'
     event.currentTarget.elements.namedItem('password_confirm').focus()
     return
   }
-  message.value = '계정 서비스 연결을 준비 중입니다.'
+  pending.value = true
+  message.value = ''
+  try {
+    const payload = { login_id: form.get('login_id'), password: form.get('password') }
+    if (props.signup) {
+      await register({ ...payload, email: form.get('email'), password_confirm: form.get('password_confirm') })
+      window.location.assign('/login?registered=1')
+    } else {
+      await login(payload)
+      window.location.assign('/companies')
+    }
+  } catch (error) {
+    fields.value = error.fields || {}
+    message.value = error.status === 429 ? '요청이 많습니다. 잠시 후 다시 시도해 주세요.'
+      : error.status === 403 ? '보안 토큰을 갱신하려면 다시 제출해 주세요.'
+      : error.status ? error.message : '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    const first = Object.keys(fields.value)[0]
+    if (first) element.elements.namedItem(first)?.focus()
+  } finally {
+    pending.value = false
+  }
+}
+
+if (!props.signup && new URLSearchParams(window.location.search).get('registered') === '1') {
+  message.value = '회원가입이 완료되었습니다. 로그인해 주세요.'
 }
 </script>
 
@@ -40,33 +70,39 @@ function submit(event) {
         <form @submit.prevent="submit" @input="message = ''; mismatch = false">
           <label>
             아이디
-            <input name="username" autocomplete="username" maxlength="150" required />
+            <input name="login_id" autocomplete="username" maxlength="150" :aria-invalid="!!fields.login_id" required />
+            <small v-if="fields.login_id" class="feedback">{{ fields.login_id.join(' ') }}</small>
           </label>
           <label v-if="signup">
-            이메일 <span class="optional">(선택)</span>
-            <input name="email" type="email" autocomplete="email" />
+            이메일
+            <input name="email" type="email" autocomplete="email" maxlength="254" required />
+            <small v-if="fields.email" class="feedback">{{ fields.email.join(' ') }}</small>
           </label>
           <label>
             비밀번호
             <input
               name="password"
+              maxlength="128"
               type="password"
               :autocomplete="signup ? 'new-password' : 'current-password'"
               required
             />
+            <small v-if="fields.password" class="feedback">{{ fields.password.join(' ') }}</small>
           </label>
           <label v-if="signup">
             비밀번호 확인
             <input
               name="password_confirm"
+              maxlength="128"
               type="password"
               autocomplete="new-password"
               :aria-invalid="mismatch || undefined"
               :aria-describedby="mismatch ? 'auth-feedback' : undefined"
               required
             />
+            <small v-if="fields.password_confirm" class="feedback">{{ fields.password_confirm.join(' ') }}</small>
           </label>
-          <button type="submit">{{ title }}</button>
+          <button type="submit" :disabled="pending" :aria-busy="pending">{{ pending ? '처리 중…' : title }}</button>
           <p v-if="message" id="auth-feedback" class="feedback" role="alert">{{ message }}</p>
         </form>
 

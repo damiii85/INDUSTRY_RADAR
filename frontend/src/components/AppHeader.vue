@@ -1,5 +1,23 @@
 <script setup>
 import logo from '../assets/industry-radar-logo.png'
+import { ref } from 'vue'
+import { auth, logout } from '../auth'
+
+const pending = ref(false)
+const error = ref('')
+async function signOut() {
+  if (pending.value) return
+  pending.value = true
+  error.value = ''
+  try {
+    await logout()
+    window.location.assign('/')
+  } catch {
+    error.value = '로그아웃하지 못했습니다. 다시 시도해 주세요.'
+  } finally {
+    pending.value = false
+  }
+}
 
 defineProps({
   light: Boolean,
@@ -24,12 +42,14 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
           <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
           <a href="/insights" :aria-current="communitySection ? 'location' : undefined">커뮤니티</a>
           <a href="/mypage" :aria-current="myPage ? 'page' : undefined">마이페이지</a>
+          <button :disabled="pending" @click="signOut">{{ pending ? '처리 중…' : '로그아웃' }}</button>
         </template>
-        <template v-else>
+        <template v-else-if="auth.ready">
           <a href="/login">로그인</a>
           <a href="/signup">회원가입</a>
         </template>
       </nav>
+      <span v-if="error" role="alert">{{ error }}</span>
     </div>
   </header>
 </template>

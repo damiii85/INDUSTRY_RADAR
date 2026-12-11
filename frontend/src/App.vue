@@ -1,4 +1,6 @@
 <script setup>
+import { onMounted } from 'vue'
+import { auth, restoreAuth } from './auth'
 import AppHeader from './components/AppHeader.vue'
 import AuthPage from './views/AuthPage.vue'
 import CompanyDetailPage from './views/CompanyDetailPage.vue'
@@ -11,10 +13,12 @@ const path = window.location.pathname.replace(/\/$/, '')
 const authPage = path === '/login' || path === '/signup'
 const companyId = path.match(/^\/companies\/(\d+)$/)?.[1]
 const postId = path.match(/^\/insights\/(\d+)$/)?.[1]
+onMounted(restoreAuth)
 </script>
 
 <template>
-  <AppHeader />
+  <AppHeader :is-authenticated="!!auth.user" />
+  <p v-if="auth.error" role="alert">{{ auth.error }} <button @click="restoreAuth">다시 확인</button></p>
   <main id="main-content">
     <AuthPage v-if="authPage" :signup="path === '/signup'" />
     <HomePage v-else-if="path === ''" />
