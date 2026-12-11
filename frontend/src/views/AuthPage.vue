@@ -76,15 +76,16 @@ function submit(event) {
 <style scoped>
 .auth-page {
   display: grid;
-  grid-template-columns: minmax(0, 23fr) minmax(0, 25fr);
-  min-height: calc(100vh - 52px);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  min-height: calc(100vh - 64px);
   background: #fff;
 }
 
 .brand-panel {
   padding: clamp(32px, 5vw, 72px) clamp(32px, 6vw, 85px);
-  background: linear-gradient(#142846db, #142846e8), #142846 url('../assets/login_background.png') center / cover;
+  background: #142846 url('../assets/auth-office.png') center / cover no-repeat;
   color: #fff;
+  text-shadow: 0 1px 4px #071a38;
 }
 
 .brand-name {
