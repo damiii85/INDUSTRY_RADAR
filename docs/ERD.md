@@ -180,3 +180,6 @@ Post는 (is_active,created_at,id), (company,is_active,created_at,id), Comment는
 산업 주 분류 코드는 automotive_transport, electrical_electronics, semiconductor, machinery_equipment, chemical_materials, metal_steel, battery_energy, robotics_automation, bio_medical, food_consumer, textile_fashion, it_software다. 기존 검증 비상장 기업은 보존하되 최종 상장기업 120개 집계에서 제외한다.
 
 부분 날짜는 Python에서 구간 시작/끝·unknown fallback·id를 사용해 결정적으로 정렬하는 안을 유지하고 JSONB 전체 B-tree를 시간 인덱스로 보지 않는다. filed_at_precision 저장 필드는 v2에서 추가하되 기존 데이터가 있으면 출처로 backfill하고 불명은 unknown이다. 모델/마이그레이션 실제 적용은 별도다. 기존 길이·review_status·reviewed_by 삭제 정책 등 미정은 OPENAPI_REVIEW에 남아 있다.
+# 회원 확장 변경 안내 (2026-12-11)
+
+기존 User/FK를 유지하며 accounts에 AccountProfile(닉네임), MemberCompanyProfile(회사명·사업 소개·산업·관심 키워드), SocialAccount(검증한 Google 식별자)를 추가했다. 상세 필드·제약은 accounts/models.py와 accounts/0001_initial.py가 현재 구현 기준이다. [회원 설정 안내](ACCOUNT_SETUP.md)를 참고한다. 아래 기존 ERD와 제출 이미지의 9개 업무 모델 설명은 회원 확장 이전 범위다. JWT token_blacklist와 sessions의 프레임워크 테이블도 추가되며 수동 생성하지 않는다.
