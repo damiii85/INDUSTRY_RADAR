@@ -10,8 +10,8 @@ import logo from '../assets/logo.png'
       </a>
 
       <nav class="account-links" aria-label="계정">
-        <a class="login-link" href="/login">로그인</a>
-        <a class="signup-link" href="/signup">회원가입</a>
+        <a href="/login">로그인</a>
+        <a href="/signup">회원가입</a>
       </nav>
     </div>
   </header>
@@ -32,10 +32,8 @@ import logo from '../assets/logo.png'
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 73px;
-  max-width: 1440px;
-  margin-inline: auto;
-  padding-inline: clamp(12px, 4.86vw, 70px) clamp(12px, 3.47vw, 50px);
+  min-height: 51px;
+  padding-inline: clamp(12px, 4vw, 72px);
 }
 
 .brand {
@@ -65,33 +63,17 @@ import logo from '../assets/logo.png'
 .account-links a {
   display: inline-grid;
   place-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: inherit;
+  font-size: 15px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
 }
 
-.login-link {
-  min-height: 44px;
-  padding-inline: 8px;
-  color: inherit;
-  font-size: 15px;
-}
-
-.login-link:hover {
+.account-links a:hover {
   color: #2563d9;
-}
-
-.signup-link {
-  min-height: 38px;
-  min-width: clamp(68px, 8vw, 115px);
-  border-radius: 7px;
-  background: #2563d9;
-  color: #fff;
-  font-size: 14px;
-}
-
-.signup-link:hover {
-  background: #1c50b5;
 }
 
 a:focus-visible {
