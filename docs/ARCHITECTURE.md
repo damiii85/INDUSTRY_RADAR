@@ -1,6 +1,6 @@
 # 최종 개발 설계안과 문서 안내
 
-2026-12-10 v2 반영. **통합 기획과 문서 공유는 사용자 승인**, 서비스는 미구현이다. 세부 미정은 OPENAPI_REVIEW를 따른다. 아래 기능·모델·관리 명령·화면은 아직 구현되지 않았다. 실제 초기 실행은 [SETUP.md](SETUP.md), 검증 이력은 [ENVIRONMENT_CHECK.md](ENVIRONMENT_CHECK.md)를 따른다. README.md의 서비스 기획은 보존한다.
+2026-12-11 문서 통합. 서비스는 미구현이다. 세부 미정은 OPENAPI_REVIEW를 따른다. 아래 기능·모델·관리 명령·화면은 아직 구현되지 않았다. 실행과 협업은 [START_HERE.md](../START_HERE.md), 검증 이력은 [ENVIRONMENT_CHECK.md](validation/ENVIRONMENT_CHECK.md)를 따른다. 서비스 개요는 루트 README.md에 둔다.
 
 ## 1. MVP와 경계
 
@@ -17,7 +17,7 @@ MVP는 공시 수집·LLM 구조화·임베딩·회원가입/로그인/로그아
 | RAG | 최초 인용 4/21 → 개선 23/23 | 하이브리드 검색·부모 블록·허용 ID·인용 검사 |
 | AI/DB | 두 모델 및 1536차원 SQL 검증 | 모델/차원/입력 해시를 목적별로 관리 |
 
-검증 상세는 [DART_VALIDATION.md](DART_VALIDATION.md), [AI_VALIDATION.md](AI_VALIDATION.md), [RAG_VALIDATION.md](RAG_VALIDATION.md)에 남긴다. 작은 개발용 평가셋의 수치를 일반 정확도로 홍보하지 않는다.
+검증 상세는 [DART_VALIDATION.md](validation/DART_VALIDATION.md), [AI_VALIDATION.md](validation/AI_VALIDATION.md), [RAG_VALIDATION.md](validation/RAG_VALIDATION.md)에 남긴다. 작은 개발용 평가셋의 수치를 일반 정확도로 홍보하지 않는다.
 
 ## 2. 실행 구성
 
@@ -58,13 +58,10 @@ Vite 설정의 현재 `/api → http://127.0.0.1:8000` 프록시는 Host 기본 
 | [ERD.md](ERD.md) | 필드·관계·상태·무결성·버전·벡터 저장 |
 | [API.md](API.md) | HTTP 계약·인증·오류·JSON·화면 매핑 |
 | [DATA_PIPELINE.md](DATA_PIPELINE.md) | 오프라인 단계·재시도·관리 명령·공통 데이터 재현 |
-| [RECOMMENDATION.md](RECOMMENDATION.md) | 현재/과거 시간 경계·유사도·후보·중복·부족 처리 |
-| [RAG.md](RAG.md) | 검색·문맥·생성·출처 검증·호출 실패 |
+| [AI.md](AI.md) | 구조화·현재/과거 추천·검색·RAG·출처·비용·평가 |
 | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Vue 구조·기능별 분담·14일 일정·MR·완료 기준 |
-| [INSTALLATION.md](INSTALLATION.md) | 빈 Windows PC에서 기본 도구 설치 |
-| [SETUP.md](SETUP.md) | clone·환경변수·DB/Django/Vue 실행 |
-| [DAILY_WORKFLOW.md](DAILY_WORKFLOW.md) | 일상 시작·종료·Git |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | 실제 문제와 미검증 해결 절차 구분 |
+| [START_HERE.md](../START_HERE.md) | 설치 준비·Docker/로컬 DB·서버 기동·DB/API 변경・Git |
+| [TROUBLESHOOTING.md](validation/TROUBLESHOOTING.md) | 실제 문제와 미검증 해결 절차 구분 |
 
 ## 5. 기존 초안에서 명확해진 점
 

@@ -1,10 +1,10 @@
 # 2인 14일 개발·협업 계획 v2
 
-2026-12-10 사용자 승인. 기존 15일 계획을 대체한다. D1~D14는 개발 가능일이며 실제 날짜·주말·팀원 이름은 미정이다. 서비스는 미구현이다.
+2026-12-11 정리. D1~D14는 개발 가능일이며 실제 날짜·주말은 미정이다. A=고근우, B=박예담으로 최신 기획서의 역할을 반영한다. 서비스는 미구현이다.
 
 ## 역할
 
-A: 수집·정제·LLM 구조화·임베딩·과거 유사도·변화·AI 후보·RAG 검색/생성·AI 평가. B: 인증·권한·기업/커뮤니티 API·공통 Vue·인증/검색/커뮤니티·분석 결과·RAG UI·E2E. B는 원문 대조/AI 평가, A는 UI/인가 검토에도 참여한다. 실제 담당자 이름은 A/B를 유지한다.
+A(고근우): 수집·정제·LLM 구조화·임베딩·과거 유사도·변화·AI 후보·RAG 검색/생성·AI 평가. B(박예담): 인증·권한·기업/커뮤니티 API·공통 Vue·인증/검색/커뮤니티·분석 결과·RAG UI·E2E. B는 원문 대조/AI 평가, A는 UI/인가 검토에도 참여한다.
 
 ## WBS와 선행 관계
 
@@ -33,8 +33,8 @@ D5 작은 수직 흐름 이후 10→20→50→120개사를 관리 명령으로 �
 
 Django/Vue 로컬·DB Compose가 검증 경로다. Docker 불가 팀원은 같은 PostgreSQL/pgvector 버전을 로컬 설치하고 migrate/vector/seed/검색을 별도 검증한다. SQLite는 동등한 대안이 아니다. 각자 .env·독립 DB·동일 manifest, 기존 데이터/volume/migration 보존.
 
-companies migration은 B, industry_radar 분석은 A, 같은 앱의 커뮤니티는 B가 A와 순서를 예약한다. 공통 API/모델 수정은 사전 공유하고 순차 MR로 통합한다. 받은 migration만 적용하고 초기화/fake/재번호로 충돌을 피하지 않는다. 협업은 [GIT_SECURITY.md](GIT_SECURITY.md) 기준이다.
+초기 공통 기준선의 migration 생성은 근우님 한 명이 맡고 Company/게시글/댓글은 예담님과 함께 리뷰한다. 이후 companies 변경은 B, industry_radar 분석은 A, 같은 앱의 커뮤니티는 B가 A와 순서를 예약한다. 공통 API/모델 수정은 사전 공유하고 순차 MR로 통합한다. 받은 migration만 적용하고 초기화/fake/재번호로 충돌을 피하지 않는다. 협업은 [START_HERE.md](../START_HERE.md) 기준이다.
 
 ## 인수
 
-US-01~10·UX-01~05·IR-NF 수용 조건을 같은 seed 버전에서 검증한다. 실패·미실행을 구분하고 API·화면·출처·시간 경계·권한·재실행·unknown·외부 오류를 확인한다. 실제 확보 수량·모델/usage·정확도 평가를 따로 보고한다. pytest/Router/Pinia/Axios와 운영 배포는 아직 미구현/미검증이다. DOCX/XLSX는 [제출 안내](submission/README.md) 기준으로 마감한다.
+US-01~10·UX-01~05·IR-NF 수용 조건을 같은 seed 버전에서 검증한다. 실패·미실행을 구분하고 API·화면·출처·시간 경계·권한·재실행·unknown·외부 오류를 확인한다. 실제 확보 수량·모델/usage·정확도 평가를 따로 보고한다. pytest/Router/Pinia/Axios와 운영 배포는 아직 미구현/미검증이다. DOCX/XLSX는 [제출 안내](../outputs/README.md) 기준으로 마감한다.

@@ -54,11 +54,11 @@
 
 ## 6. 우선순위·7. 사용자 스토리
 
-[REQUIREMENTS.md](REQUIREMENTS.md)의 MoSCoW와 서비스 ID, [USER_STORIES.md](USER_STORIES.md)의 정상/예외·객관적 수용 조건을 따른다. RAG를 Should로 내리지 않는다.
+[REQUIREMENTS.md](REQUIREMENTS.md)의 MoSCoW와 서비스 ID, [REQUIREMENTS.md](REQUIREMENTS.md)의 정상/예외·객관적 수용 조건을 따른다. RAG를 Should로 내리지 않는다.
 
 ## 8. 데이터·9. AI
 
-[DATA_PIPELINE.md](DATA_PIPELINE.md)의 10→20→50→120개사 확대·수량 게이트, [AI_DESIGN.md](AI_DESIGN.md)의 프롬프트·JSON·비용·평가를 따른다. 500개 인정 단위를 임의 확정하지 않는다. 커뮤니티 의견은 공시 근거에 자동 혼합하지 않는다.
+[DATA_PIPELINE.md](DATA_PIPELINE.md)의 10→20→50→120개사 확대·수량 게이트, [AI.md](AI.md)의 프롬프트·JSON·비용·평가를 따른다. 500개 인정 단위를 임의 확정하지 않는다. 커뮤니티 의견은 공시 근거에 자동 혼합하지 않는다.
 
 ## 10. UX·11. 화면
 
@@ -78,4 +78,18 @@
 
 ## 16. 제출
 
-[submission/README.md](submission/README.md)의 DOCX/XLSX는 공식 양식을 활용한 검토본이다. 미정 정보는 미정으로 표시한다. 0 팀 구성→1 개요→2 WBS→3 데이터→4 구조/ERD/Use Case→5 화면→6 API 순으로 작성한다. 최종 파일명·실제 날짜·Word/Excel 시각 검수는 제출 전에 확정한다. 이번 GitLab 공유는 기존 origin의 docs 브랜치이며 12-pjt 저장소 생성·원격 변경·MR 병합은 포함하지 않는다.
+[outputs](../outputs/README.md)에 최신 제공 기획서·간트·API 요약·ERD·화면 한 벌만 유지한다. 고근우/박예담 역할은 최신 기획서 기준이며 실제 날짜·500개 인정 단위는 미정이다. Word/Excel 시각 검수는 제출 전에 확인한다. 개발 계약 변경과 제출용 요약을 대조하고, 이전 자동 생성 초안으로 최신 기획서를 덮어쓰지 않는다.
+
+## 유사 서비스 조사
+
+2026-12-10 공식 공개 소개 확인. 실제 유료 제품 사용·성능/가격 비교는 수행하지 않았다. 서비스에 비슷한 기능이 전혀 없다고 단정하지 않는다.
+
+| 서비스·출처 | 공개 자료의 주요 기능 | 참고할 점 | INDUSTRY RADAR의 범위 |
+|---|---|---|---|
+| [DART/OpenDART](https://opendart.fss.or.kr/intro/main.do) | 공시원문 XML과 공시·재무 데이터 활용 | 기업·접수번호·원문으로 확인 가능한 출처 | 원문 수집 이후 과거 유사 사업과 확장 사례를 연결하는 조사 흐름 |
+| [CB Insights](https://www.cbinsights.com/what-we-offer/platform/) | 기술 기업·시장 탐색과 분석·시각화 | 기업 후보 탐색에서 근거 기반 조사로 이어지는 구성 | 국내 120개 상장기업의 연도별 사업보고서 중심, 성공/투자 예측 제외 |
+| [Quid](https://www.quid.com/how-quid-works) | 여러 공개/비공개 신호의 소비자·시장 인사이트 | 요약 후 상세 근거를 확인하는 조사 흐름 | OpenDART 단일 데이터 출처, 사업 주체·단계·연도·인용 검증 중심 |
+
+CB Insights 상세 페이지는 직접 열기가 실패해 공식 검색 색인에서 기능 소개를 확인했다. Quid·OpenDART는 공식 페이지 본문을 확인했다. 이 조사는 기능 참고용이며 외부 데이터를 추가 수집하거나 새 API를 도입하는 승인이 아니다.
+
+우리 서비스의 차별화 목표는 분석 기업의 현재 사업과 다른 기업의 과거 사업을 비교하고 그 이후 실제 확장 사례를 검토 후보로 연결하는 것이다. 현재 미구현이며 비교 서비스보다 정확하거나 빠르다는 실증 결과는 없다.

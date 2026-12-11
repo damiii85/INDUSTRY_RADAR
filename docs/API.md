@@ -1,6 +1,6 @@
 # MVP API 계약 v2
 
-상태: 2026-12-10 통합 범위 사용자 승인, 세부 미정은 OPENAPI_REVIEW 참조, **모두 미구현**. 현재 config.urls는 비어 있다. 아래 JSON은 계약 예시이며 id/offset/점수는 미래 seed 예시다. 실제 DB 응답·실행 성공을 뜻하지 않는다. 공시 접수번호/짧은 양산 문구는 검증한 현대위아 원문 예를 사용한다. 데이터 상태와 선택 규칙은 [ERD.md](ERD.md), [RECOMMENDATION.md](RECOMMENDATION.md), [RAG.md](RAG.md)를 따른다.
+상태: 2026-12-10 통합 범위 사용자 승인, 세부 미정은 OPENAPI_REVIEW 참조, **모두 미구현**. 현재 config.urls는 비어 있다. 아래 JSON은 계약 예시이며 id/offset/점수는 미래 seed 예시다. 실제 DB 응답·실행 성공을 뜻하지 않는다. 공시 접수번호/짧은 양산 문구는 검증한 현대위아 원문 예를 사용한다. 데이터 상태와 선택 규칙은 [ERD.md](ERD.md), [AI.md](AI.md), [AI.md](AI.md)를 따른다.
 
 ## 1. 공통 규칙
 

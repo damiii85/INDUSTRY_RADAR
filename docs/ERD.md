@@ -154,7 +154,7 @@ stage: planned/research/development/commercialized/production_supply/revenue_gen
 
 ## v2 커뮤니티·산업 분류
 
-기존 7개 도메인 모델+기본 User는 유지한다. 새 테이블은 industry_radar가 소유하며 코드/migration은 미구현이다. ERD.dbml과 design/ERD-v2.svg는 이 설계의 시각 자료다. 기존 ERD.png는 2026-12-08 과거 그림으로 보존한다.
+기존 7개 도메인 모델+기본 User는 유지한다. 새 테이블은 industry_radar가 소유하며 코드/migration은 미구현이다. ERD.dbml이 편집 기준이고 최신 제공 시각 자료는 [outputs/ERD.png](../outputs/ERD.png)다. 이전 그림은 제거하고 Git 이력으로 확인한다. 전체 한글 필드 설명은 START_HERE.md에 접어서 제공한다.
 
 | 모델/필드 | 타입·PK/FK·제약 | 관계·인덱스 |
 |---|---|---|

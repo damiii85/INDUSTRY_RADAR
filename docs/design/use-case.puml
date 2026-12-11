@@ -3,6 +3,8 @@ left to right direction
 actor "비로그인 사용자" as Guest
 actor "로그인 사용자" as Member
 actor "관리자" as Admin
+actor "OpenDART" as Dart
+actor "SSAFY GMS" as GMS
 Member --|> Guest
 rectangle "INDUSTRY RADAR" {
   usecase "기업 검색·상세" as Search
@@ -26,6 +28,10 @@ Member -- Write
 Member -- Logout
 Admin -- Data
 Admin -- Moderate
+Dart -- Data
+GMS -- Data
+GMS -- RAG
+GMS -- Recommend
 note right of Write : 서버 작성자 검증·CSRF
 note right of RAG : 로그인·공시 범위·인용 검사
 @enduml

@@ -19,7 +19,7 @@
 
 ## 와이어프레임
 
-[와이어프레임 SVG](design/wireframes-v2.svg) · [PNG](design/wireframes-v2.png). 코드와 아래 구조를 함께 검토한다.
+[와이어프레임 SVG](../outputs/화면설계/화면 행 1.png) · [PNG](../outputs/화면설계/화면 행 1.png). 코드와 아래 구조를 함께 검토한다.
 
 ```text
 메인:    로고/탐색/인증/커뮤니티
@@ -61,3 +61,15 @@
 ## Vue 구조
 
 src/views: SearchView, CompanyDetailView, LoginView, SignupView, InsightListView, InsightDetailView, InsightFormView. components는 실제 중복 사용을 기준으로 분리한다. api는 accounts/companies/benchmark/radar/community와 공통 client, stores는 auth·선택 분석 범위만 둔다. API 결과는 company/year/as_of/mode 키로 격리한다. 입력/로딩/짧은 답변은 지역 상태를 우선한다. Router/Pinia/Axios는 아직 미설치이며 기능 MR에서 버전을 확인해 추가한다.
+
+## Use Case와 사용자 권한
+
+공식 F1206, PDF p.9 대응. [편집 원본](design/use-case.puml), [최신 제공 다이어그램](../outputs/UseCase.png)을 함께 제공한다. 다이어그램은 시스템 경계·actor·use case의 관계이며 API 순서도가 아니다. 미구현 설계다. 이미지에서 가입/로그인/로그아웃이 한 타원으로 묶였더라도 로그아웃은 회원 기능이다.
+
+| 사용자 | 이용 가능 기능 | 스토리 |
+|---|---|---|
+| 비로그인 | 가입/로그인, 기업 검색·기본정보·공개 타임라인·출처, 커뮤니티 읽기 | US-01/02/04/06/07/08 |
+| 회원 | 공개 기능+과거 추천·AI 후보·RAG·로그아웃·본인 글/댓글 CRUD | US-03/05/07/08/10 |
+| 관리자 | 운영 수집·구조화·검수·공개·게시물 숨김 | US-09 |
+
+회원은 공개 조회 actor를 상속한다. 관리자의 데이터 운영은 별도 권한이며 일반 작성자 API의 권한 우회를 뜻하지 않는다. 추천/RAG의 로그인은 선행 조건이며 로그인 화면을 매번 include하는 관계로 그리지 않는다. 회원은 관심 기업/좋아요/저장/대화 이력을 기본 사용 사례로 갖지 않는다.
