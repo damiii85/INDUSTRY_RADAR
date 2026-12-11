@@ -1,4 +1,5 @@
 <script setup>
+import { auth } from '../auth'
 document.title = '마이페이지 | Industry Radar'
 </script>
 
@@ -12,21 +13,22 @@ document.title = '마이페이지 | Industry Radar'
     </header>
 
     <div class="content profile-content">
-      <div class="sign-in">
+      <p v-if="!auth.ready" role="status">계정 정보를 확인하고 있습니다.</p>
+      <div v-else-if="!auth.user" class="sign-in">
         <div>
           <h2>로그인이 필요해요</h2>
-          <p>계정 연결이 완료되면 로그인한 회원의 정보가 표시됩니다.</p>
+          <p>로그인하면 계정 정보를 확인할 수 있습니다.</p>
         </div>
         <a href="/login">로그인</a>
       </div>
 
-      <div class="profile-sections">
+      <div v-if="auth.user" class="profile-sections">
         <section aria-labelledby="account-title">
           <h2 id="account-title">계정 정보</h2>
           <dl>
-            <div><dt>아이디</dt><dd>—</dd></div>
-            <div><dt>닉네임</dt><dd>—</dd></div>
-            <div><dt>이메일</dt><dd>—</dd></div>
+            <div><dt>아이디</dt><dd>{{ auth.user.login_id }}</dd></div>
+            <div><dt>닉네임</dt><dd>{{ auth.user.nickname || '미설정' }}</dd></div>
+            <div><dt>이메일</dt><dd>{{ auth.user.email }}</dd></div>
           </dl>
         </section>
         <section aria-labelledby="company-profile-title">
