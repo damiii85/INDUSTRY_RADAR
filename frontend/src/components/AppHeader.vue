@@ -3,10 +3,13 @@ import logo from '../assets/industry-radar-logo.png'
 
 defineProps({
   light: Boolean,
+  isAuthenticated: Boolean,
 })
 
 const companySearch = /^\/companies\/?$/.test(window.location.pathname)
 const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
+const communitySection = /^\/insights(?:\/|$)/.test(window.location.pathname)
+const myPage = /^\/mypage\/?$/.test(window.location.pathname)
 </script>
 
 <template>
@@ -17,9 +20,15 @@ const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
       </a>
 
       <nav class="account-links" aria-label="주 메뉴">
-        <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
-        <a href="/login">로그인</a>
-        <a href="/signup">회원가입</a>
+        <template v-if="isAuthenticated">
+          <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
+          <a href="/insights" :aria-current="communitySection ? 'location' : undefined">커뮤니티</a>
+          <a href="/mypage" :aria-current="myPage ? 'page' : undefined">마이페이지</a>
+        </template>
+        <template v-else>
+          <a href="/login">로그인</a>
+          <a href="/signup">회원가입</a>
+        </template>
       </nav>
     </div>
   </header>
@@ -45,7 +54,7 @@ const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 64px;
+  min-height: var(--header-height);
   padding-inline: clamp(12px, 4vw, 72px);
 }
 
@@ -53,7 +62,7 @@ const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 212px;
+  flex: 0 1 212px;
   min-width: 0;
   height: 42px;
   overflow: hidden;
@@ -62,7 +71,7 @@ const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
 .brand img {
   display: block;
   flex: none;
-  width: 118%;
+  width: 116%;
   height: auto;
 }
 
@@ -111,14 +120,26 @@ const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
   padding-inline: 0;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 560px) {
+  .header-inner {
+    display: grid;
+    grid-template-rows: 44px 44px;
+    gap: 0;
+  }
+
+  .brand {
+    width: min(175px, 100%);
+  }
+
   .account-links {
-    gap: 4px;
+    justify-content: space-between;
+    gap: 2px;
   }
 
   .account-links a {
+    min-height: 44px;
     padding-inline: 4px;
-    font-size: 13px;
+    font-size: clamp(11px, 2.9vw, 14px);
   }
 }
 

@@ -141,8 +141,14 @@ h3 {
 
 @media (max-width: 760px) {
   .hero {
-    min-height: 430px;
-    background-position: center, 30% center;
+    min-height: 0;
+    padding-block: 48px clamp(142px, 34vw, 240px);
+    background-image:
+      linear-gradient(var(--header-navy) 0%, transparent 42px),
+      url('../assets/home_banner.png');
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    background-size: max(100%, 535px) auto;
   }
 
   .features {

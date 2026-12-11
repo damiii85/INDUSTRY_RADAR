@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import officeImage from '../assets/auth-deep-blue.png'
 
 const props = defineProps({
   signup: Boolean,
@@ -24,11 +25,14 @@ function submit(event) {
 
 <template>
   <div class="auth-page">
-    <section class="brand-panel" aria-label="서비스 소개">
-      <p class="brand-name">INDUSTRY RADAR</p>
-      <p class="brand-heading">데이터를 근거로<br />새로운 사업 기회를 탐색합니다.</p>
-      <p class="brand-description">OpenDART 공시 기반 기업 전략 분석</p>
-    </section>
+    <div class="brand-panel">
+      <img :src="officeImage" alt="" width="1172" height="1342" />
+      <div class="brand-copy">
+        <p class="brand-name">INDUSTRY RADAR</p>
+        <p class="brand-heading">데이터를 근거로<br />새로운 사업 기회를 탐색합니다.</p>
+        <p class="brand-description">OpenDART 공시 기반 기업 전략 분석</p>
+      </div>
+    </div>
 
     <section class="form-panel" aria-labelledby="auth-title">
       <div class="auth-card">
@@ -77,34 +81,50 @@ function submit(event) {
 .auth-page {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - var(--header-height));
   background: #fff;
 }
 
 .brand-panel {
-  padding: clamp(32px, 5vw, 72px) clamp(32px, 6vw, 85px);
-  background: #142846 url('../assets/auth-office.png') center / cover no-repeat;
+  position: relative;
+  background: #061c45;
+}
+
+.brand-panel img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left bottom;
+}
+
+.brand-copy {
+  position: relative;
+  padding: clamp(36px, 6vw, 96px) clamp(22px, 4.2vw, 80px);
   color: #fff;
-  text-shadow: 0 1px 4px #071a38;
 }
 
 .brand-name {
   margin: 0;
-  font-size: clamp(20px, 2vw, 29px);
+  color: #b7d7ff;
+  font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0.14em;
 }
 
 .brand-heading {
-  margin: clamp(48px, 13vw, 190px) 0 0;
-  font-size: clamp(25px, 2.8vw, 38px);
+  margin: 16px 0 0;
+  font-size: clamp(24px, 2.45vw, 38px);
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   word-break: keep-all;
 }
 
 .brand-description {
-  margin: 24px 0 0;
-  color: #ceddf2;
+  margin: 14px 0 0;
+  color: #d5e2f8;
+  line-height: 1.5;
 }
 
 .form-panel {
@@ -213,15 +233,20 @@ button:hover {
   }
 
   .brand-panel {
-    padding: 28px 22px;
+    min-height: clamp(200px, 44vw, 280px);
+  }
+
+  .brand-panel img {
+    object-position: center 48%;
+  }
+
+  .brand-copy {
+    padding: 26px 22px 44px;
+    text-shadow: 0 1px 4px #071a38;
   }
 
   .brand-heading {
-    margin-top: 20px;
-  }
-
-  .brand-description {
-    margin-top: 12px;
+    font-size: clamp(22px, 4.4vw, 28px);
   }
 }
 </style>

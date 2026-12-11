@@ -103,7 +103,7 @@ function submitSearch() {
 
 <style scoped>
 .company-page {
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - var(--header-height));
   background: #fff;
   color: #101c35;
   font-family: Pretendard, Inter, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
@@ -361,7 +361,12 @@ tbody tr:focus-within {
 
 @media (max-width: 640px) {
   .search-hero {
-    background-position: center, left center;
+    background-position: center, 64% center;
+  }
+
+  .page-heading {
+    max-width: 34ch;
+    text-shadow: 0 1px 4px #071a38;
   }
 
   th,
