@@ -10,6 +10,7 @@ def exception_handler(exc, context):
         400: "validation_error", 401: "authentication_required",
         403: "permission_denied", 404: "not_found",
         405: "method_not_allowed", 415: "unsupported_media_type",
+        409: "nickname_change_locked",
         429: "rate_limited",
     }
     data = response.data

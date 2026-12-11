@@ -86,3 +86,26 @@ export async function logout() {
   access = null
   state.user = null
 }
+
+export async function accountRequest(path, options = {}) {
+  try {
+    return await request(path, { ...options, token: access })
+  } catch (error) {
+    if (error.status !== 401) throw error
+    try {
+      await refresh()
+      return await request(path, { ...options, token: access })
+    } catch (retryError) {
+      if (retryError.status === 401) {
+        access = null
+        state.user = null
+      }
+      throw retryError
+    }
+  }
+}
+
+export async function updateNickname(nickname) {
+  const data = await accountRequest('me', { method: 'PATCH', body: { nickname } })
+  state.user = data.user
+}
