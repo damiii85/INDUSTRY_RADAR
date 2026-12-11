@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-11",
+  "status": "최신 제공 기획서/이미지·API 요약, 간트 수식/개발일/17개 WBS 보완 완료. 실제 날짜 미정·앱 렌더링 미검증.",
+  "provided_source_sha256": {
+    "구미1반_3조_INDUSTRY_RADAR.docx": "23a408eb008cc19b3cca9d88650713855a6927df9a6c85d50f3f5357d109e42f",
+    "구미1반_3조_간트차트.xlsx": "428e971bf43ebcc44628733b3ae7c5126ff9eca4007467c9e75ef616d11ef655",
+    "API.md": "ed63c0122d3974f4f4410a7073687e59536bea38e12416d82f82ea179416901c",
+    "ERD.dbml": "2f60101ec3940f14c5124d36d00c4f62441148e9f21dd555c2a146bb2af7a98a",
+    "ERD.png": "225e879bd6a6c321bfb5c4278e258e771ba0663f42bc19a70d26b458bcf7808a",
+    "UseCase.png": "c45b37317072c3c5b8d165030274591d5c2a639aee5153ca66d1ac34482b3391"
+  },
+  "note": "외부 12-pjt 원본은 읽기만 함. 이전 자동 생성 작성본/빈 양식은 제거. 현재 출력 파일 해시는 후속 검증 때 기록.",
+  "notes": [
+    "Word/ERD/UseCase/화면 PNG는 최신 제공본 그대로. DBML은 같은 스키마의 현재 개발 원본 export.",
+    "제공 간트의 잘못된 수식을 교체하고 비연속 개발일 입력·고근우/박예담·세부 WBS를 적용. 원본 3개 시트 보존.",
+    "외부 12-pjt 원본은 수정하지 않음. 서비스 코드/DB/migration 변경 없음.",
+    "현재 기록과 과거 실험/구조 검증 기록을 구분. Word/Excel GUI 검토는 별도 필요."
+  ],
+  "artifacts_sha256": {
+    "API.md": "ed63c0122d3974f4f4410a7073687e59536bea38e12416d82f82ea179416901c",
+    "ERD.dbml": "126eda03ef538a01dbce72857d89d5d3fae46d2f36f424cbb727d595a5b06b99",
+    "ERD.png": "225e879bd6a6c321bfb5c4278e258e771ba0663f42bc19a70d26b458bcf7808a",
+    "UseCase.png": "c45b37317072c3c5b8d165030274591d5c2a639aee5153ca66d1ac34482b3391",
+    "구미1반_3조_INDUSTRY_RADAR.docx": "23a408eb008cc19b3cca9d88650713855a6927df9a6c85d50f3f5357d109e42f",
+    "구미1반_3조_간트차트.xlsx": "f319df9843427a46216bad2da200942b13198ccd68765ce3d1b3f51bd901af99",
+    "화면설계/화면 행 1.png": "a8339c38af720ea95cc156e2c50a719c213a8ef1fc04149a3e9cd9281001b3dd",
+    "화면설계/화면 행 2.png": "e43e41b000b2af5793aa7f89eb3f4871b7953104f09e55326fb51ba8e52f0114",
+    "화면설계/화면 행 3.png": "2c130b9b37bd075e37543bd44dd718af3253f994a4a68bb962cb733f70103b9c"
+  }
+}

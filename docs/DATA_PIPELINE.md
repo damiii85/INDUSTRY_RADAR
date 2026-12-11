@@ -1,6 +1,6 @@
 # 데이터 수집·분석 파이프라인
 
-승인 후 구현할 설계다. 이 문서의 Management Command는 **아직 존재하지 않으므로 실행하지 않는다**. 현재 실행 가능한 검증 scripts는 SETUP.md에서 구분한다. 모델·무결성의 기준은 [ERD.md](ERD.md)다.
+승인 후 구현할 설계다. 이 문서의 Management Command는 **아직 존재하지 않으므로 실행하지 않는다**. 현재 실행 가능한 검증 scripts는 START_HERE.md에서 구분한다. 모델·무결성의 기준은 [ERD.md](ERD.md)다.
 
 ## 1. 흐름과 공개 단위
 

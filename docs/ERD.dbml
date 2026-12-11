@@ -15,7 +15,7 @@
 //
 // v2: 통합 범위 승인, filed_at_precision 추가·JSONB 시간 인덱스 제거.
 // 남은 길이/review 상태/승인자 삭제 정책/집계·DTO 결정은 OPENAPI_REVIEW 기준.
-// v2 모델은 미구현이며 과거 이미지는 ERD.png, 현재는 ERD-v2.svg다.
+// 모델은 미구현이며 최신 제공 이미지는 outputs/ERD.png다. 이전 이미지는 Git 이력으로 확인한다.
 //
 // DBML로 강제하지 않는 PostgreSQL/Django/서비스 제약:
 // - CREATE EXTENSION vector 필요. vector(1536)은 실제 pgvector 타입이다.
