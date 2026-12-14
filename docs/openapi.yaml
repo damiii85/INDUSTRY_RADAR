@@ -1086,6 +1086,18 @@ paths:
         schema:
           type: string
           maxLength: 100
+      - name: search_by
+        in: query
+        description: 제목 또는 본문을 지정한다. 생략하면 두 항목을 검색한다.
+        schema:
+          type: string
+          enum: [title, body]
+      - name: mine
+        in: query
+        description: true이면 로그인 계정이 작성한 게시글만 조회한다. 비로그인 요청은 401이다.
+        schema:
+          type: boolean
+          default: false
       - name: company_id
         in: query
         schema:
