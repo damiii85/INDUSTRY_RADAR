@@ -14,6 +14,12 @@ const fields = ref({})
 
 document.title = `${title} | Industry Radar`
 
+function clearFeedback(event) {
+  delete fields.value[event.target.name]
+  message.value = ''
+  mismatch.value = false
+}
+
 async function submit(event) {
   if (pending.value) return
   const element = event.currentTarget
@@ -34,12 +40,15 @@ async function submit(event) {
       window.location.assign('/login?registered=1')
     } else {
       await login(payload)
-      window.location.assign('/companies')
+      const next = new URLSearchParams(window.location.search).get('next') || ''
+      const destination = /^\/insights(?:\/(?:new|\d+(?:\/edit)?))?$/.test(next) ? next : '/companies'
+      window.location.assign(destination)
     }
   } catch (error) {
     fields.value = error.fields || {}
     message.value = error.status === 429 ? '요청이 많습니다. 잠시 후 다시 시도해 주세요.'
       : error.status === 403 ? '보안 토큰을 갱신하려면 다시 제출해 주세요.'
+      : Object.keys(fields.value).length ? ''
       : error.status ? error.message : '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'
     const first = Object.keys(fields.value)[0]
     if (first) element.elements.namedItem(first)?.focus()
@@ -67,7 +76,7 @@ if (!props.signup && new URLSearchParams(window.location.search).get('registered
     <section class="form-panel" aria-labelledby="auth-title">
       <div class="auth-card">
         <h1 id="auth-title">{{ title }}</h1>
-        <form @submit.prevent="submit" @input="message = ''; mismatch = false">
+        <form @submit.prevent="submit" @input="clearFeedback">
           <label>
             아이디
             <input name="login_id" autocomplete="username" maxlength="150" :aria-invalid="!!fields.login_id" required />
@@ -85,9 +94,13 @@ if (!props.signup && new URLSearchParams(window.location.search).get('registered
               maxlength="128"
               type="password"
               :autocomplete="signup ? 'new-password' : 'current-password'"
+              :aria-invalid="!!fields.password"
+              :aria-describedby="fields.password ? 'password-feedback' : undefined"
               required
             />
-            <small v-if="fields.password" class="feedback">{{ fields.password.join(' ') }}</small>
+            <small v-if="fields.password" id="password-feedback" class="feedback" role="alert">
+              <span v-for="(issue, index) in fields.password" :key="index">{{ issue }}</span>
+            </small>
           </label>
           <label v-if="signup">
             비밀번호 확인
@@ -255,6 +268,21 @@ button:hover {
   border-radius: 5px;
   background: #f4f7fb;
   font-size: 14px;
+}
+
+small.feedback {
+  display: block;
+  margin-top: 8px;
+  background: #fff1ef;
+  color: #8b2c22;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+small.feedback span {
+  display: block;
 }
 
 :focus-visible {

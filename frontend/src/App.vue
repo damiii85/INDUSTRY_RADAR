@@ -1,5 +1,4 @@
 <script setup>
-import { onMounted } from 'vue'
 import { auth, restoreAuth } from './auth'
 import AppHeader from './components/AppHeader.vue'
 import AuthPage from './views/AuthPage.vue'
@@ -12,8 +11,8 @@ import MyPage from './views/MyPage.vue'
 const path = window.location.pathname.replace(/\/$/, '')
 const authPage = path === '/login' || path === '/signup'
 const companyId = path.match(/^\/companies\/(\d+)$/)?.[1]
-const postId = path.match(/^\/insights\/(\d+)$/)?.[1]
-onMounted(restoreAuth)
+const postId = path.match(/^\/insights\/(\d+)(?:\/edit)?$/)?.[1]
+const authReady = restoreAuth()
 </script>
 
 <template>
@@ -28,6 +27,8 @@ onMounted(restoreAuth)
     <CommunityPage v-else-if="path === '/insights' || path === '/insights/new' || postId"
       :post-id="postId ? Number(postId) : undefined"
       :writing="path === '/insights/new'"
+      :editing="path.endsWith('/edit')"
+      :auth-ready="authReady"
     />
   </main>
 </template>
