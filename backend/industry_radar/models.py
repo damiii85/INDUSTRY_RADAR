@@ -223,6 +223,7 @@ class InsightPost(models.Model):
     )
     title = models.CharField(max_length=200)
     body = models.TextField(validators=[MaxLengthValidator(10000)])
+    view_count = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
@@ -255,4 +256,26 @@ class InsightComment(models.Model):
                 fields=["post", "is_active", "created_at", "id"],
                 name="comment_post_active_ix",
             ),
+        ]
+
+
+class InsightPostLike(models.Model):
+    post = models.ForeignKey(InsightPost, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["post", "user"], name="insight_post_like_unique"),
+        ]
+
+
+class InsightCommentLike(models.Model):
+    comment = models.ForeignKey(
+        InsightComment, on_delete=models.CASCADE, related_name="likes",
+    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["comment", "user"], name="insight_comment_like_unique"),
         ]

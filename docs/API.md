@@ -390,7 +390,12 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 - 게시글 PATCH: title/body/company_id 중 하나 이상. 생략 필드는 유지, company_id=null로 연결 해제. author/is_active/시각 입력 금지.
 - 댓글 목록 GET은 page/page_size만. 댓글 생성/PATCH body `{body}` trim 1~2000, post/author 입력 금지.
 - 생성 201·조회/수정 200·DELETE 204(body 없음), 검증 400·익명 쓰기 401·CSRF/타인 403·비공개/미존재 404. DELETE는 is_active=false, 물리 삭제 아님. 알 수 없는 필드 거절.
-- Post 응답 `{id,author:{id,username},company_id,title,body,created_at,updated_at}`. Comment 응답 `{id,post_id,author:{id,username},body,created_at,updated_at}`. 목록은 공통 페이지 외피. email·암호·비활성 상태는 노출하지 않는다. 상세 요청 query/body 없음.
+- Post 응답 `{id,is_mine,company_id,title,body,created_at,updated_at}`. Comment 응답 `{id,post_id,is_mine,body,created_at,updated_at}`. 목록은 공통 페이지 외피. 작성자 계정 정보는 응답에서 제외하며, 작성자에게만 is_mine이 true다. 상세 요청 query/body 없음.
+
+현재 커뮤니티 쓰기 요청과 좋아요 변경은 [JWT 인증 계약](AUTH_API.md)에 따라 `Authorization: Bearer <access>`를 사용한다. 조회는 공개다. 글 목록·상세 응답에는 view_count와 활성 댓글 수 comment_count를 포함한다. 글 상세 GET마다 1씩 증가하며 목록 조회와 수정 요청은 집계하지 않는다. 글 응답에는 연결 기업명 `company_name`(연결 없으면 null)을 포함하며, 글·댓글 응답에는 `liked`(현재 계정의 반응, 비회원은 false)와 `like_count`를 포함한다.
+
+- 글 좋아요는 `PUT /api/radar/posts/{id}/like/`, 댓글 좋아요는 `PUT /api/radar/comments/{id}/like/`로 추가한다. 같은 경로에 `DELETE`를 보내 취소한다. 본문은 없고 성공 응답은 200 `{liked,like_count}`다. 동일 요청을 반복해도 사용자당 한 건만 반영된다. 비회원은 401, 비활성 대상이나 비활성 부모 글은 404다.
+- `GET /api/radar/post-companies/?q=`는 게시글에 연결하거나 필터링할 기업을 찾아 `{results:[{id,name,stock_code}]}`를 반환한다. 기업명·종목코드로 검색하며 이름순 최대 30건이다.
 
 ### 기존 응답 보완
 

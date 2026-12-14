@@ -42,7 +42,7 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
           <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
           <a href="/insights" :aria-current="communitySection ? 'location' : undefined">커뮤니티</a>
           <a href="/mypage" :aria-current="myPage ? 'page' : undefined">마이페이지</a>
-          <button :disabled="pending" @click="signOut">{{ pending ? '처리 중…' : '로그아웃' }}</button>
+          <button type="button" :disabled="pending" @click="signOut">{{ pending ? '처리 중…' : '로그아웃' }}</button>
         </template>
         <template v-else-if="auth.ready">
           <a href="/login">로그인</a>
@@ -107,7 +107,7 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
   gap: clamp(8px, 2.9vw, 42px);
 }
 
-.account-links a {
+.account-links :is(a, button) {
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;
@@ -121,7 +121,21 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
   white-space: nowrap;
 }
 
-.account-links a:hover {
+.account-links button {
+  padding-block: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.account-links button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.account-links :is(a, button:enabled):hover {
   color: #38bdf8;
 }
 
@@ -129,7 +143,7 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
   border-bottom-color: #38bdf8;
 }
 
-.light-header .account-links a:hover,
+.light-header .account-links :is(a, button:enabled):hover,
 .light-header .account-links a[aria-current] {
   color: #2563d9;
 }
@@ -156,14 +170,15 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
     gap: 2px;
   }
 
-  .account-links a {
+  .account-links :is(a, button) {
     min-height: 44px;
     padding-inline: 4px;
     font-size: clamp(11px, 2.9vw, 14px);
   }
 }
 
-a:focus-visible {
+a:focus-visible,
+.account-links button:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: -3px;
 }

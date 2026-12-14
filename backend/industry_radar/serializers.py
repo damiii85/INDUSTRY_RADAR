@@ -1,0 +1,61 @@
+from rest_framework import serializers
+
+from accounts.serializers import StrictSerializer
+from companies.models import Company
+
+
+class PostInput(StrictSerializer):
+    title = serializers.CharField(max_length=200)
+    body = serializers.CharField(max_length=10000)
+    company_id = serializers.PrimaryKeyRelatedField(
+        source="company", queryset=Company.objects.all(), required=False, allow_null=True,
+        pk_field=serializers.IntegerField(min_value=1, max_value=2**63 - 1),
+    )
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("변경할 항목을 입력해 주세요.")
+        return attrs
+
+
+class CommentInput(StrictSerializer):
+    body = serializers.CharField(max_length=2000)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("본문을 입력해 주세요.")
+        return attrs
+
+
+class CommentOutput(serializers.Serializer):
+    id = serializers.IntegerField()
+    post_id = serializers.IntegerField()
+    is_mine = serializers.BooleanField()
+    body = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+    like_count = serializers.IntegerField()
+    liked = serializers.BooleanField()
+
+
+class PostOutput(CommentOutput):
+    post_id = None
+    view_count = serializers.IntegerField()
+    comment_count = serializers.IntegerField()
+    company_id = serializers.IntegerField(allow_null=True)
+    company_name = serializers.CharField(source="company.name", default=None)
+    title = serializers.CharField()
+
+
+class PageInput(StrictSerializer):
+    page = serializers.IntegerField(min_value=1, max_value=2**31 - 1, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=50, default=20)
+
+
+class CompanyQuery(StrictSerializer):
+    q = serializers.CharField(max_length=100, allow_blank=True, default="")
+
+
+class PostQuery(PageInput):
+    q = serializers.CharField(max_length=100, allow_blank=True, default="")
+    company_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
