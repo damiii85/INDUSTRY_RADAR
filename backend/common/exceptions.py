@@ -16,7 +16,9 @@ def exception_handler(exc, context):
     data = response.data
     detail = data.get("detail") if isinstance(data, dict) else None
     response.data = {"error": {
-        "code": codes.get(response.status_code, "request_failed"),
+        "code": getattr(exc, "error_code", None) or codes.get(
+            response.status_code, "request_failed"
+        ),
         "message": str(detail) if detail else "요청 값을 확인해 주세요.",
         "fields": {} if detail else data,
     }}

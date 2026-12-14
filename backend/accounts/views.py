@@ -158,10 +158,13 @@ class CompanyProfileView(APIView):
         serializer = CompanyProfileSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # User-entered company data never overwrites the public Company record.
-        profile, created = MemberCompanyProfile.objects.update_or_create(
-            user=request.user,
-            defaults={**serializer.validated_data, "company": None},
-        )
+        # The same user lock serializes profile edits and AI reservations.
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            profile, created = MemberCompanyProfile.objects.update_or_create(
+                user=request.user,
+                defaults={**serializer.validated_data, "company": None},
+            )
         return Response(
             {"company_profile": CompanyProfileSerializer(profile).data},
             status=201 if created else 200,
