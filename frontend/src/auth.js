@@ -1,4 +1,5 @@
 import { reactive, readonly } from 'vue'
+import { apiRequest } from './api'
 
 const state = reactive({ user: null, ready: false, error: '' })
 export const auth = readonly(state)
@@ -7,24 +8,7 @@ let csrf = null
 let refreshing = null
 
 async function request(path, { method = 'GET', body, token } = {}) {
-  const response = await fetch(`/api/accounts/${path}/`, {
-    method,
-    credentials: 'same-origin',
-    headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(method !== 'GET' && csrf ? { 'X-CSRFToken': csrf } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  })
-  const data = response.status === 204 ? null : await response.json()
-  if (!response.ok) {
-    const error = new Error(data?.error?.message || '요청을 처리하지 못했습니다.')
-    error.status = response.status
-    error.fields = data?.error?.fields || {}
-    throw error
-  }
-  return data
+  return apiRequest(`/api/accounts/${path}/`, { method, body, token, csrf })
 }
 
 async function getCsrf() {
@@ -88,13 +72,17 @@ export async function logout() {
 }
 
 export async function accountRequest(path, options = {}) {
+  return authenticatedRequest(`/api/accounts/${path}/`, options)
+}
+
+export async function authenticatedRequest(path, options = {}) {
   try {
-    return await request(path, { ...options, token: access })
+    return await apiRequest(path, { ...options, token: access, csrf })
   } catch (error) {
     if (error.status !== 401) throw error
     try {
       await refresh()
-      return await request(path, { ...options, token: access })
+      return await apiRequest(path, { ...options, token: access, csrf })
     } catch (retryError) {
       if (retryError.status === 401) {
         access = null

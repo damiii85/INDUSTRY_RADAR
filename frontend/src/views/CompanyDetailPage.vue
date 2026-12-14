@@ -1,33 +1,57 @@
 <script setup>
-import { computed, ref } from 'vue'
-import CompanyFinancials from '../components/CompanyFinancials.vue'
-import { sampleCompanies } from '../data/sampleCompanies'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { apiRequest } from '../api'
+import { auth } from '../auth'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
 })
 
-const company = sampleCompanies.find(({ id }) => id === props.companyId)
-const years = company
-  ? Array.from({ length: company.lastYear - company.firstYear + 1 }, (_, index) => company.lastYear - index)
-  : []
-const year = ref(years[0])
+const company = ref(null)
+const reports = ref([])
+const years = computed(() => [...new Set(reports.value.map((report) => report.fiscal_year))].sort((a, b) => b - a))
+const year = ref(Number(new URLSearchParams(window.location.search).get('year')) || null)
+const loading = ref(false)
+const error = ref('')
 const sections = ['현재 유사 기업', '과거 유사 기업', '사업 변화 타임라인', '신사업 검토 후보']
 const activeSection = ref('사업 변화 타임라인')
+const report = computed(() => reports.value.find((item) => item.fiscal_year === year.value))
+const statusLabels = { ready: '공개 분석 준비 완료', review_required: 'AI 분석 검토 대기', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
+const filedDate = computed(() => report.value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul' }).format(new Date(report.value.filed_at)) : '')
+let controller = null
+let sequence = 0
 
-const sampleEvents = [
-  { year: 2020, business: '전장(자동차 전자)', stage: '계획' },
-  { year: 2021, business: '전장(자동차 전자)', stage: 'R&D' },
-  { year: 2022, business: '전장(자동차 전자)', stage: '수주' },
-  { year: 2023, business: '전장(자동차 전자)', stage: '양산' },
-  { year: 2024, business: '전장(자동차 전자)', stage: '공급' },
-]
+async function loadCompany() {
+  controller?.abort()
+  controller = new AbortController()
+  const current = ++sequence
+  loading.value = true
+  error.value = ''
+  try {
+    const [detail, collection] = await Promise.all([
+      apiRequest(`/api/companies/${props.companyId}/`, { signal: controller.signal }),
+      apiRequest(`/api/companies/${props.companyId}/reports/?page_size=50`, { signal: controller.signal }),
+    ])
+    if (current !== sequence) return
+    company.value = detail
+    reports.value = collection.results
+    if (!year.value) year.value = years.value[0] || null
+    document.title = `${detail.name} 기업 상세 | Industry Radar`
+  } catch (failure) {
+    if (failure.name === 'AbortError' || current !== sequence) return
+    error.value = failure.status === 404 ? '기업을 찾을 수 없습니다. 검색에서 다시 확인해 주세요.' : failure.message
+  } finally {
+    if (current === sequence) loading.value = false
+  }
+}
 
-const timeline = computed(() =>
-  company?.stockCode === '005930' ? sampleEvents.filter((event) => event.year <= year.value) : [],
-)
-
-document.title = company ? `${company.name} 기업 상세 | Industry Radar` : '기업 상세 | Industry Radar'
+watch(() => props.companyId, loadCompany, { immediate: true })
+watch(year, (value) => {
+  const params = new URLSearchParams(window.location.search)
+  if (value) params.set('year', value)
+  window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
+})
+onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
@@ -38,25 +62,40 @@ document.title = company ? `${company.name} 기업 상세 | Industry Radar` : '�
       <span aria-current="page">{{ company?.name ?? '기업 상세' }}</span>
     </nav>
 
-    <template v-if="company">
+    <p v-if="loading" role="status" class="panel">기업과 보고서를 불러오고 있습니다.</p>
+    <div v-else-if="error" role="alert" class="panel">{{ error }} <button @click="loadCompany">다시 시도</button></div>
+    <template v-else-if="company">
       <section class="panel company-summary" aria-labelledby="company-title">
         <div>
-          <p class="sample-label">예시 데이터</p>
-          <h1 id="company-title">{{ company.name }} <span>{{ company.stockCode }}</span></h1>
+          <p class="sample-label">OpenDART 기업 정보 · {{ statusLabels[company.analysis_status] }}</p>
+          <h1 id="company-title">{{ company.name }} <span>{{ company.stock_code || company.corp_code }}</span></h1>
           <dl>
-            <div><dt>산업 분류</dt><dd>{{ company.industry }}</dd></div>
-            <div><dt>분석 가능 연도</dt><dd>{{ company.firstYear }}~{{ company.lastYear }}년</dd></div>
+            <div><dt>산업 분류</dt><dd>{{ company.industry_category || (company.industry_code ? `업종 코드 ${company.industry_code}` : '미확인') }}</dd></div>
+            <div><dt>공개 분석 연도</dt><dd>{{ company.available_years.length ? `${company.available_years.join(', ')}년` : '공개 승인된 분석 없음' }}</dd></div>
+            <div><dt>수집 보고서</dt><dd>{{ company.collected_years.length ? `${company.collected_years.join(', ')}년` : '미수집' }}</dd></div>
           </dl>
         </div>
         <label class="year-picker">
           기준 사업연도
-          <select v-model="year">
+          <select v-model="year" :disabled="!years.length">
+            <option v-if="!years.length" :value="null">보고서 없음</option>
+            <option v-if="year && !years.includes(year)" :value="year">{{ year }}년 (미확보)</option>
             <option v-for="item in years" :key="item" :value="item">{{ item }}년</option>
           </select>
         </label>
       </section>
 
-      <CompanyFinancials :company-id="company.id" :year="year" />
+      <section class="panel report-panel" aria-labelledby="report-title">
+        <h2 id="report-title">수집된 사업보고서</h2>
+        <template v-if="report">
+          <p>{{ report.report_name }} · {{ filedDate }} 공시</p>
+          <p>{{ statusLabels[report.analysis_status] }}</p>
+          <p v-if="report.analysis_status === 'review_required'" class="description">AI 분석 결과의 의미와 근거를 검토하고 있습니다. 승인 전 분석 내용은 공개하지 않습니다.</p>
+          <a :href="report.source_url" target="_blank" rel="noopener noreferrer">DART 원문 확인</a>
+        </template>
+        <p v-else class="description">선택한 사업연도의 보고서가 없습니다. 다른 연도로 자동 대체하지 않습니다.</p>
+        <p class="description">재무·연구개발 차트는 실제 데이터 연결을 준비 중입니다.</p>
+      </section>
 
       <div class="analysis-nav" role="group" aria-label="기업 분석 항목">
         <button
@@ -72,21 +111,8 @@ document.title = company ? `${company.name} 기업 상세 | Industry Radar` : '�
       <div class="analysis-layout">
         <section id="analysis-panel" class="panel" aria-labelledby="analysis-title">
           <h2 id="analysis-title">{{ activeSection }}</h2>
-          <p v-if="activeSection === '사업 변화 타임라인'" class="description">
-            {{ year }}년까지의 사업 변화 예시입니다.
-          </p>
-          <ol v-if="activeSection === '사업 변화 타임라인' && timeline.length" class="timeline">
-            <li v-for="event in timeline" :key="event.year">
-              <span class="event-year">{{ event.year }}년</span>
-              <span>{{ event.business }}</span>
-              <span class="stage">{{ event.stage }}</span>
-            </li>
-          </ol>
-          <p v-else class="empty">
-            {{ activeSection === '사업 변화 타임라인'
-              ? '선택한 기업과 사업연도에 표시할 타임라인 예시가 없어요.'
-              : '표시할 분석 데이터가 아직 없어요.' }}
-          </p>
+          <p class="empty">{{ activeSection }} 연결을 준비 중입니다. 승인된 공시와 실제 확장 사례를 바탕으로 제공할 예정입니다.</p>
+          <a :href="auth.user ? '/mypage#company-analysis' : '/login'">{{ auth.user ? '우리 회사 특징 분석하기' : '로그인하고 우리 회사 정보 입력하기' }}</a>
         </section>
 
         <aside class="panel rag-panel" aria-labelledby="rag-title">
@@ -105,6 +131,7 @@ document.title = company ? `${company.name} 기업 상세 | Industry Radar` : '�
 </template>
 
 <style scoped>
+.report-panel { margin-top: 20px; }
 .detail-page {
   width: min(1280px, calc(100% - 2 * clamp(16px, 5.55vw, 80px)));
   margin-inline: auto;

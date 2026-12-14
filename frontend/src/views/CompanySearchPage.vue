@@ -1,28 +1,71 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { sampleCompanies } from '../data/sampleCompanies'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { apiRequest } from '../api'
 
-const search = ref('')
-const submittedQuery = ref('')
-const industry = ref('')
-const year = ref('')
-const industries = [...new Set(sampleCompanies.map((company) => company.industry))]
-const years = [2024, 2023, 2022, 2021, 2020, 2019, 2018]
+const initial = new URLSearchParams(window.location.search)
+const search = ref(initial.get('q') || '')
+const submittedQuery = ref(search.value.trim())
+const industry = ref(initial.get('industry') || '')
+const year = ref(initial.get('year') || '')
+const industries = ref([])
+const years = ref([])
+const companies = ref([])
+const total = ref(0)
+const page = ref(Number(initial.get('page')) || 1)
+const loading = ref(false)
+const error = ref('')
+const statusLabels = { ready: '분석 준비 완료', review_required: '분석 검토 중', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
+let controller = null
+let sequence = 0
 
-const companies = computed(() => {
-  const query = submittedQuery.value.toLowerCase()
-  if (!query) return []
-  return sampleCompanies.filter((company) => {
-    const matchesQuery = company.name.toLowerCase().includes(query) || company.stockCode.includes(query)
-    const matchesIndustry = !industry.value || company.industry === industry.value
-    const matchesYear = !year.value || (company.firstYear <= year.value && year.value <= company.lastYear)
-    return matchesQuery && matchesIndustry && matchesYear
-  })
-})
+async function loadCompanies(nextPage = 1) {
+  if (!submittedQuery.value) return
+  controller?.abort()
+  controller = new AbortController()
+  const current = ++sequence
+  const params = new URLSearchParams({ q: submittedQuery.value, page: nextPage, page_size: 20 })
+  if (industry.value) params.set('industry', industry.value)
+  if (year.value) params.set('year', year.value)
+  window.history.replaceState(null, '', `/companies?${params}`)
+  loading.value = true
+  error.value = ''
+  try {
+    const data = await apiRequest(`/api/companies/?${params}`, { signal: controller.signal })
+    if (current !== sequence) return
+    companies.value = data.results
+    total.value = data.count
+    page.value = nextPage
+    const options = new Map((data.filters?.industries || []).map((item) => [
+      item.industry_category || item.industry_code,
+      item.industry_category || `업종 코드 ${item.industry_code}`,
+    ]))
+    industries.value = [...options].map(([value, label]) => ({ value, label }))
+    years.value = data.filters?.years || []
+  } catch (failure) {
+    if (failure.name === 'AbortError' || current !== sequence) return
+    error.value = failure.message || '기업을 불러오지 못했습니다. 서버 연결을 확인해 주세요.'
+    companies.value = []
+    total.value = 0
+  } finally {
+    if (current === sequence) loading.value = false
+  }
+}
+
+function clearResults() {
+  ++sequence
+  controller?.abort()
+  submittedQuery.value = ''
+  loading.value = false
+}
 
 function submitSearch() {
   submittedQuery.value = search.value.trim()
+  loadCompanies()
 }
+
+watch([industry, year], () => loadCompanies())
+onMounted(() => loadCompanies(page.value))
+onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
@@ -45,13 +88,13 @@ function submitSearch() {
             placeholder="기업명 또는 종목코드를 입력하세요."
             maxlength="100"
             required
-            @input="submittedQuery = ''"
+            @input="clearResults"
           />
           <button type="submit" :disabled="!search.trim()">검색</button>
         </form>
         <details class="search-guide">
           <summary>검색 가이드</summary>
-          <p>기업명의 일부 또는 종목코드를 입력하세요. 예를 들어 ‘삼성’이나 ‘005930’으로 검색할 수 있어요.</p>
+          <p>기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
         </details>
       </div>
     </section>
@@ -59,49 +102,61 @@ function submitSearch() {
     <section v-if="submittedQuery" class="results content-width" aria-labelledby="results-title">
       <div class="results-heading">
         <div>
-          <h2 id="results-title">검색 결과 <span role="status">({{ companies.length }}건)</span></h2>
-          <p class="sample-label">예시 데이터</p>
+          <h2 id="results-title">검색 결과 <span role="status">({{ total }}건)</span></h2>
+          <p class="sample-label">저장된 공시 데이터 기준 · 검토 대기와 공개 가능한 분석을 구분합니다.</p>
         </div>
         <div class="result-filters">
           <select v-model="industry" aria-label="산업 분류">
             <option value="">업종 전체</option>
-            <option v-for="name in industries" :key="name" :value="name">{{ name }}</option>
+            <option v-for="item in industries" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
-          <select v-model="year" aria-label="사업연도">
-            <option value="">사업연도 전체</option>
+          <select v-model="year" aria-label="수집 보고서 사업연도">
+            <option value="">보고서 사업연도 전체</option>
             <option v-for="item in years" :key="item" :value="item">{{ item }}년</option>
           </select>
         </div>
       </div>
-      <table v-if="companies.length" aria-labelledby="results-title">
+      <p v-if="loading" role="status" class="empty">기업을 검색하고 있습니다.</p>
+      <div v-else-if="error" role="alert" class="empty">{{ error }} <button @click="loadCompanies(page)">다시 시도</button></div>
+      <table v-else-if="companies.length" aria-labelledby="results-title">
         <thead>
           <tr>
             <th scope="col">기업명 (종목코드)</th>
             <th scope="col">산업 분류</th>
-            <th scope="col">분석 가능한 사업연도</th>
+            <th scope="col">분석 상태·사업연도</th>
             <th scope="col" class="detail-column"><span class="sr-only">상세</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="company in companies" :key="company.stockCode">
+          <tr v-for="company in companies" :key="company.id">
             <th scope="row">
               <a class="company-name" :href="`/companies/${company.id}`">
                 <span class="company-icon" aria-hidden="true">▥</span>
-                <span>{{ company.name }} <span class="stock-code">({{ company.stockCode }})</span></span>
+                <span>{{ company.name }} <span class="stock-code">({{ company.stock_code || company.corp_code }})</span></span>
               </a>
             </th>
-            <td>{{ company.industry }}</td>
-            <td><span class="mobile-label">사업연도</span> {{ company.firstYear }}~{{ company.lastYear }}</td>
+            <td>{{ company.industry_category || (company.industry_code ? `업종 코드 ${company.industry_code}` : '분류 미확인') }}</td>
+            <td>
+              {{ statusLabels[company.analysis_status] || '상태 확인 중' }}
+              <div v-if="company.available_years.length">공개 분석: {{ company.available_years.join(', ') }}년</div>
+              <div v-else-if="company.collected_years.length">수집 보고서: {{ company.collected_years.join(', ') }}년</div>
+            </td>
             <td class="detail-column" aria-hidden="true">→</td>
           </tr>
         </tbody>
       </table>
       <p v-else class="empty">검색 조건에 맞는 기업이 없어요.</p>
+      <nav v-if="!loading && !error && total > 20" aria-label="검색 결과 페이지" class="pagination">
+        <button :disabled="page <= 1" @click="loadCompanies(page - 1)">이전</button>
+        <span>{{ page }} / {{ Math.ceil(total / 20) }}</span>
+        <button :disabled="page * 20 >= total" @click="loadCompanies(page + 1)">다음</button>
+      </nav>
     </section>
   </div>
 </template>
 
 <style scoped>
+.pagination { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 24px; }
 .company-page {
   min-height: calc(100vh - var(--header-height));
   background: #fff;

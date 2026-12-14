@@ -18,7 +18,8 @@
 | GET `/api/benchmark/me/recommendations/` | 본인의 마지막 추천 캐시 조회 | 회사 입력 회원, AI 0회 | 신규 설계 |
 | POST `/api/benchmark/me/recommendations/` | 과거 유사 기업·이후 사례 계산과 설명 묶음 생성 | 회사 입력+최신 특징 준비, 설명 최대 1회 | 신규 설계 |
 | POST `/api/radar/chat/` | 선택한 공시 범위 검색·질의응답 | 회사 입력 회원, 기본 최대 2회 | 기존 설계 경로, 서비스 미구현 |
-| GET 기업·보고서·변화·사례·근거 경로 | 공개 승인 자료 탐색 | 비회원 가능, AI 0회 | 기존 계약, 업무 API 구현 필요 |
+| GET `/api/companies/`, `/api/companies/{id}/`, `/reports/` | 실제 DB 기업 검색·상세·보고서 메타데이터 | 비회원 가능, AI 0회 | 구현·Vue 연결 완료 |
+| GET 기업 변화·사례·근거 경로 | 공개 승인 자료 탐색 | 비회원 가능, AI 0회 | 후속 구현 |
 
 본인 경로에 user_id나 임의 회사 소개를 받지 않는다. 서버가 request.user의 프로필을 읽는다.
 클라이언트가 다른 analysis_id를 보내면 소유권을 확인하고 404로 처리한다.
@@ -104,7 +105,27 @@ timeout 후 공급자 과금 여부는 불명일 수 있다. 오류 메시지에
 현재 분석 API의 일일 한도는 MEMBER_AI_ANALYSES_PER_DAY(기본 2)이며 실패·시간초과 시도도
 사용량에 포함한다. actual_calls는 실제 청구 확정 횟수가 아닌 공급자 호출 시도 횟수다.
 한도·다음 KST 초기화 시각은 GET quota에서 확인한다. 입력 변경 중 완료된 결과는 stale로 표시한다.
-분석 시작 버튼과 결과 화면의 Vue 연결은 아직 후속 작업이다.
+기존 마이페이지 회사 입력 아래 분석 시작·동의·결과·입력 변경·한도·오류 화면을 연결했다.
+상태 조회/새로고침/회사 저장은 POST 분석을 실행하지 않는다. 토큰 401만 한 번 갱신하며
+AI 서비스 502/503/504는 자동 재시도하지 않는다.
+
+### 공개 기업 API·화면 연결 (2026-12-14)
+
+GET companies는 이름/종목코드 부분 일치·고유번호 정확 일치, supported_only,
+industry(저장된 분류 또는 코드 정확 일치), year(수집 보고서 연도)를 받는다.
+page_size 기본 20/최대 50이며 next/previous는 상대 API 링크다. 없는 페이지는 404다.
+filters에 전체 저장 기업의 업종 선택지와 유효 수집 보고서 연도를 반환한다.
+
+analysis_status는 ready / review_required / data_pending / no_reports다. 현재 유효·비철회
+보고서의 승인 활성 스냅샷이 있으면 ready, 검토 대기 스냅샷이 있으면 review_required다.
+available_years는 승인 활성 스냅샷의 연도이고 collected_years는 수집 보고서의 연도다.
+두 집계 모두 연도 내림차순이다. 추천·RAG 준비 여부를 이 값으로 보장하지 않는다.
+검토 전 facts·특징·벡터·원문 저장 경로·다른 회원 정보는 공개 API에 포함하지 않는다.
+
+보고서는 as_of(KST 날짜 포함) 안에서 기업/사업연도/보고서 종류별 최신 버전을 선택한다.
+현재 is_current 플래그로 과거 선택을 대신하지 않으며, 철회된 최신 버전 뒤에 과거본을
+부활시키지 않는다. include_versions=true는 비선택 버전도 메타데이터로 반환한다.
+detail.profile은 공개 표시 항목 5개만 반환한다. 검색·상세·보고서는 외부 API 호출이 없다.
 
 > JWT 인증 구현 완료 범위와 현재 요청/응답은 [AUTH_API.md](AUTH_API.md)를 따른다. 아래 세션 기반 인증 상세·OpenAPI의 인증 응답은 이전 계약이며 사용하지 않는다. 회원가입·로그인·갱신·로그아웃·내 정보 6개 endpoint가 연결됐다. 업무 API는 아직 별도 구현 대상이다.
 

@@ -53,6 +53,11 @@ FROM benchmark_aiusageevent
 ORDER BY id DESC;
 ```
 
-분석 시작 버튼의 Vue 연결은 아직 없다. 현재는 JWT로
+기존 마이페이지 하단에 ‘우리 회사 특징 분석’ 영역을 연결했다. JWT로
 `GET /api/benchmark/me/analysis/`에서 해시/상태를 조회한 후
-`POST`에 expected_profile_hash와 external_ai_consent=true를 보내는 API까지 구현했다.
+`POST`에 expected_profile_hash와 external_ai_consent=true를 보내는 방식이다.
+
+브라우저에서 http://127.0.0.1:5173/companies 로 접속해 ‘현대’를 검색하면 현재 수집된
+현대자동차의 실제 보고서와 검토 상태를 볼 수 있다. 다른 기업은 수집 후 검색된다.
+회원은 http://127.0.0.1:5173/mypage 에서 회사 정보 저장 후 분석 동의를 확인하고 시작한다.
+새 분석은 실제 GMS를 호출하며 기존 완료 결과 조회·새로고침은 호출하지 않는다.
