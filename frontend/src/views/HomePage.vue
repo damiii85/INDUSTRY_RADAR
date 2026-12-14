@@ -1,4 +1,6 @@
 <script setup>
+import { auth } from '../auth'
+
 const features = [
   {
     title: '현재·과거 유사 기업 비교',
@@ -23,7 +25,8 @@ const features = [
         OpenDART 사업보고서에서 유사 기업과 사업 변화의 근거를 비교하고
         실무자가 검토할 수 있는 신사업 후보를 정리합니다.
       </p>
-      <a class="primary-link" href="/login">로그인하고 시작하기</a>
+      <a v-if="auth.user" class="primary-link" href="/companies">기업 검색 시작하기</a>
+      <a v-else-if="auth.ready && !auth.error" class="primary-link" href="/login">로그인하고 시작하기</a>
     </div>
   </section>
 

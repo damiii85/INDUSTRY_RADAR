@@ -49,10 +49,12 @@ user 응답에 can_change_nickname을 추가한다. 자동 생성 이후 최초 
 가입 예시:
 
 ```json
-{"login_id":"radar_member","password":"<사용자 입력>","password_confirm":"<같은 값>","email":"member@example.com"}
+{"login_id":"radarmember1","password":"<사용자 입력>","password_confirm":"<같은 값>","email":"member@example.com"}
 ```
 
 user 응답은 {id,login_id,email,nickname}이다. 기존 회원에 AccountProfile이 없으면 nickname은 null이다. 가입은 자동 로그인하지 않는다. 회사 입력은 가입 필수 조건이 아니다. 이메일은 형식을 검증하지만 소유를 인증하지 않았으며 중복도 허용한다. 로그인 식별자는 login_id이다. 닉네임도 중복 허용이다. 알 수 없는 입력 필드·빈 아이디·비밀번호 불일치·취약한 비밀번호·아이디 중복은 400이다. 사용자와 프로필 생성은 같은 transaction으로 처리하며 암호는 해시 저장한다.
+
+신규 가입 아이디는 영문 소문자와 숫자만 허용하며 최대 150자다. 형식 오류와 중복은 각각 다른 문구를 `error.fields.login_id`로 전달한다. 기존 계정의 로그인 규칙은 그대로 적용한다.
 
 ## 오류와 보안
 

@@ -58,4 +58,6 @@ class CompanyQuery(StrictSerializer):
 
 class PostQuery(PageInput):
     q = serializers.CharField(max_length=100, allow_blank=True, default="")
+    search_by = serializers.ChoiceField(choices=("title", "body"), required=False)
+    mine = serializers.BooleanField(default=False)
     company_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)

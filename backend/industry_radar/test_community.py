@@ -65,6 +65,32 @@ class CommunityTests(TestCase):
         self.assertEqual(anonymous.get(url).status_code, 404)
         self.assertTrue(InsightPost.objects.filter(title="수정", is_active=False).exists())
 
+    def test_post_search_can_target_title_or_body(self):
+        self.create_post()
+        client = APIClient()
+        for field, keyword, expected in [
+            ("title", "제목", 1),
+            ("title", "본문", 0),
+            ("body", "본문", 1),
+            ("body", "제목", 0),
+        ]:
+            with self.subTest(field=field, keyword=keyword):
+                response = client.get(self.posts, {"q": keyword, "search_by": field})
+                self.assertEqual(response.data["count"], expected)
+        self.assertEqual(client.get(self.posts, {"search_by": "invalid"}).status_code, 400)
+
+    def test_mine_filter_only_returns_own_active_posts(self):
+        mine_url = self.create_post()
+        removed_url = self.create_post()
+        self.author_client.delete(removed_url)
+        self.reader_client.post(self.posts, {"title": "다른 글", "body": "본문"}, format="json")
+        params = {"mine": "true", "q": "본문", "search_by": "body", "page_size": 1}
+        self.assertEqual(APIClient().get(self.posts, params).status_code, 401)
+        result = self.author_client.get(self.posts, params).data
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(str(result["results"][0]["id"]), mine_url.strip("/").split("/")[-1])
+        self.assertTrue(result["results"][0]["is_mine"])
+
     def test_post_views_count_detail_reads_only(self):
         url = self.create_post()
         client = APIClient()

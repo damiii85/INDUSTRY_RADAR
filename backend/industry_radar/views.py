@@ -5,7 +5,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
@@ -161,8 +161,15 @@ class PostList(CommunityView):
         serializer.is_valid(raise_exception=True)
         query = serializer.validated_data
         posts = active_posts()
+        if query["mine"]:
+            if not request.user.is_authenticated:
+                raise NotAuthenticated()
+            posts = posts.filter(author=request.user)
         if query["q"]:
-            posts = posts.filter(Q(title__icontains=query["q"]) | Q(body__icontains=query["q"]))
+            title_match = Q(title__icontains=query["q"])
+            body_match = Q(body__icontains=query["q"])
+            matches = {"title": title_match, "body": body_match}
+            posts = posts.filter(matches.get(query.get("search_by"), title_match | body_match))
         if "company_id" in query:
             company = get_object_or_404(Company, pk=query["company_id"])
             posts = posts.filter(company=company)

@@ -23,8 +23,16 @@ class StrictSerializer(serializers.Serializer):
 
 
 class SignupSerializer(StrictSerializer):
-    login_id = serializers.CharField(
-        max_length=150, validators=User._meta.get_field("username").validators,
+    login_id = serializers.RegexField(
+        regex=r"\A[a-z0-9]+\Z",
+        max_length=150,
+        trim_whitespace=False,
+        error_messages={
+            "blank": "아이디를 입력해 주세요.",
+            "required": "아이디를 입력해 주세요.",
+            "invalid": "영문 소문자와 숫자만 사용해 주세요.",
+            "max_length": "아이디는 최대 150자까지 입력할 수 있습니다.",
+        },
     )
     password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
     password_confirm = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
@@ -32,7 +40,7 @@ class SignupSerializer(StrictSerializer):
 
     def validate_login_id(self, value):
         if User.objects.filter(username=value).exists():
-            raise serializers.ValidationError("사용할 수 없는 아이디입니다.")
+            raise serializers.ValidationError("이미 존재하는 아이디입니다.")
         return value
 
     def validate(self, attrs):
@@ -55,7 +63,11 @@ class SignupSerializer(StrictSerializer):
                 user = User.objects.create_user(**data)
                 AccountProfile.objects.create(user=user, nickname=nickname)
         except IntegrityError as exc:
-            raise serializers.ValidationError({"login_id": ["사용할 수 없는 아이디입니다."]}) from exc
+            if not User.objects.filter(username=data["username"]).exists():
+                raise
+            raise serializers.ValidationError(
+                {"login_id": ["이미 존재하는 아이디입니다."]},
+            ) from exc
         return user
 
 

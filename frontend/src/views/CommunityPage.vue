@@ -18,7 +18,8 @@ const companies = ref([])
 const companyQuery = ref('')
 const params = new URLSearchParams(window.location.search)
 const query = ref(params.get('q')?.slice(0, 100) ?? '')
-const companyId = ref(params.get('company_id') ?? '')
+const searchBy = ref(params.get('search_by') === 'body' ? 'body' : 'title')
+const onlyMine = ref(params.get('mine') === 'true')
 const parsedPage = Number(params.get('page'))
 const page = ref(Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1)
 const commentPage = ref(1)
@@ -69,7 +70,8 @@ async function loadCompanies() {
 async function loadPosts(updateUrl = true, requestedPage = page.value) {
   const search = new URLSearchParams()
   if (query.value.trim()) search.set('q', query.value.trim())
-  if (companyId.value) search.set('company_id', companyId.value)
+  search.set('search_by', searchBy.value)
+  if (onlyMine.value && currentUser.value) search.set('mine', 'true')
   if (requestedPage > 1) search.set('page', String(requestedPage))
   const suffix = search.size ? `?${search}` : ''
   const result = await communityRequest(`${base}posts/${suffix}`)
@@ -118,7 +120,7 @@ onMounted(async () => {
     } else if (props.writing) {
       if (currentUser.value) await loadCompanies()
     } else {
-      await Promise.all([loadPosts(false), loadCompanies()])
+      await loadPosts(false)
     }
   } catch (err) {
     missing.value = err.status === 404 && props.postId !== undefined && !post.value
@@ -155,6 +157,12 @@ function removePost() {
     await communityRequest(postPath(props.postId), { method: 'DELETE' })
     window.location.assign(listHref)
   })
+}
+
+function submitCommentOnEnter(event) {
+  if (event.shiftKey || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  if (!event.repeat && !busy.value && commentBody.value.trim()) saveComment()
 }
 
 function saveComment(comment = null) {
@@ -281,7 +289,7 @@ function toggleLike(item, path) {
               <form v-if="currentUser" class="comment-compose" @submit.prevent="saveComment()">
                 <div class="comment-compose-field">
                   <div class="comment-compose-measure" aria-hidden="true">{{ commentBody + ' ' }}</div>
-                  <textarea v-model="commentBody" aria-label="댓글 작성" placeholder="댓글을 입력하세요." rows="2" maxlength="2000" required></textarea>
+                  <textarea v-model="commentBody" aria-label="댓글 작성" placeholder="댓글을 입력하세요." rows="2" maxlength="2000" required @keydown.enter="submitCommentOnEnter"></textarea>
                 </div>
                 <button class="primary" type="submit" :disabled="busy || !commentBody.trim()">등록</button>
                 <small class="muted">댓글은 익명으로 등록됩니다.</small>
@@ -340,15 +348,21 @@ function toggleLike(item, path) {
         <template v-else>
           <div class="toolbar">
             <form class="filters" role="search" @submit.prevent="searchPosts">
-              <input v-model="query" type="search" placeholder="제목 또는 본문 검색" aria-label="게시글 검색" maxlength="100" />
-              <select v-model="companyId" aria-label="연결 기업" @change="searchPosts">
-                <option value="">전체 기업</option>
-                <option v-if="companyId && !companies.some(({ id }) => String(id) === companyId)" :value="companyId">선택한 기업</option>
-                <option v-for="company in companies" :key="company.id" :value="String(company.id)">{{ company.name }}</option>
+              <select v-model="searchBy" aria-label="검색 대상">
+                <option value="title">제목</option>
+                <option value="body">본문</option>
               </select>
+              <input v-model="query" type="search" :placeholder="searchBy === 'title' ? '제목 검색' : '본문 검색'" aria-label="게시글 검색어" maxlength="100" />
               <button type="submit" :disabled="busy">검색</button>
             </form>
-            <a class="primary" :href="currentUser ? '/insights/new' : '/login?next=%2Finsights%2Fnew'">글 작성</a>
+            <div class="list-actions">
+              <label v-if="currentUser" class="mine-filter">
+                <input v-model="onlyMine" type="checkbox" :disabled="busy || loading" @change="searchPosts" />
+                내 글만 보기
+              </label>
+              <span v-if="currentUser" class="list-actions-divider" aria-hidden="true">|</span>
+              <a class="write-link" :href="currentUser ? '/insights/new' : '/login?next=%2Finsights%2Fnew'">글 작성</a>
+            </div>
           </div>
           <p class="muted count" role="status">게시글 {{ listInfo.count }}건</p>
           <ul v-if="posts.length" class="post-list">
@@ -401,7 +415,7 @@ h2 { font-size: 20px; }
 a { color: #1d4ed8; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 .muted { color: #52647b; }
-.toolbar, .filters, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .post-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .post-action {
   display: inline-flex;
@@ -422,8 +436,35 @@ a { color: #1d4ed8; }
 .post-delete { justify-content: center; }
 .post-action:hover { color: #1d4ed8; }
 .post-action[aria-pressed='true'], .post-delete:hover { color: #b42346; }
-.toolbar { justify-content: space-between; }
-.filters input { width: min(100%, 320px); }
+.toolbar {
+  display: grid;
+  gap: 10px;
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 320px) auto;
+  justify-content: start;
+  align-items: stretch;
+  gap: 8px;
+}
+.filters input, .filters select { min-width: 0; width: 100%; }
+.filters select { max-width: 150px; }
+.filters button { white-space: nowrap; }
+.list-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.mine-filter, .write-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--header-navy);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mine-filter { gap: 6px; }
+.list-actions-divider { color: #64748b; font-size: 14px; }
+.write-link { text-decoration: none; }
+.write-link:hover { color: #1d4ed8; }
+.mine-filter input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: #2563eb; }
 input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: inherit; font: inherit; }
 .primary { display: inline-grid; place-items: center; border-color: var(--header-navy); background: var(--header-navy); color: #fff; font-weight: 600; text-decoration: none; cursor: pointer; }
 .count { margin: 24px 0 10px; font-size: 14px; }
@@ -551,7 +592,7 @@ button:disabled { opacity: 0.55; cursor: default; }
     background-size: auto 100%;
     text-shadow: 0 1px 4px #071a38;
   }
-  .filters { width: 100%; }
-  .filters input { flex: 1 1 100%; width: 100%; }
+  .filters { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; }
+  .filters select { max-width: 105px; }
 }
 </style>

@@ -385,7 +385,7 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 
 서비스 요구사항 IR-COMM-01/02, US-08, AC-08, 공식 F1202/F1205/F1208/NF1202. 작성자 서버 지정·읽기 공개·쓰기 회원·수정/삭제 작성자만. 관리자는 일반 작성자 endpoint를 우회하지 않고 별도 운영 숨김 명령 사용. 비활성 부모/글/댓글은 404다.
 
-- 게시글 목록 query: q(0~100자, 제목/본문 부분 일치), company_id(선택·양의 ID), page/page_size. company_id가 유효 형식이지만 존재하지 않으면 404, 존재하나 글이 없으면 빈 results. Post는 -created_at,-id, Comment는 created_at,id 정렬. 페이지는 공통 1/20·최대 50이며 잘못된/범위 밖 페이지는 400(데이터 0일 때 1페이지는 정상 빈 목록).
+- 게시글 목록 query: q(0~100자, 부분 일치), search_by(선택·title 또는 body, 생략 시 제목/본문 모두 검색), mine(true이면 로그인 계정의 글만 조회·비로그인 시 401), company_id(선택·양의 ID), page/page_size. company_id가 유효 형식이지만 존재하지 않으면 404, 존재하나 글이 없으면 빈 results. Post는 -created_at,-id, Comment는 created_at,id 정렬. 페이지는 공통 1/20·최대 50이며 잘못된/범위 밖 페이지는 400(데이터 0일 때 1페이지는 정상 빈 목록).
 - 생성 body: `{title,body,company_id?}`. title trim 1~200, body trim 1~10000. company_id는 생략/null 가능, 지정 시 실제 Company를 확인한다.
 - 게시글 PATCH: title/body/company_id 중 하나 이상. 생략 필드는 유지, company_id=null로 연결 해제. author/is_active/시각 입력 금지.
 - 댓글 목록 GET은 page/page_size만. 댓글 생성/PATCH body `{body}` trim 1~2000, post/author 입력 금지.
