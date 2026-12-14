@@ -93,9 +93,9 @@ onBeforeUnmount(() => controller?.abort())
           <button type="submit" :disabled="!search.trim()">검색</button>
         </form>
         <details class="search-guide">
-          <summary>검색 가이드</summary>
-          <p>기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
+          <summary aria-controls="search-guide-description">검색 가이드</summary>
         </details>
+        <p id="search-guide-description" class="search-guide-description">기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
       </div>
     </section>
 
@@ -293,9 +293,15 @@ button:disabled {
   font-size: 14px;
 }
 
-.search-guide p {
+.search-hero .search-guide-description {
   margin: 8px 0 0;
+  color: #101c35;
   font-size: 14px;
+  text-align: right;
+}
+
+.search-guide:not([open]) + .search-guide-description {
+  visibility: hidden;
 }
 
 .results-heading,
