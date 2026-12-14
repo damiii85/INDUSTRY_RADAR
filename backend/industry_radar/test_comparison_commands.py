@@ -1,0 +1,55 @@
+import io
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import SimpleTestCase
+
+from .review_audit import audit_observation
+
+
+class ComparisonCommandTests(SimpleTestCase):
+    def test_default_plan_never_collects(self):
+        output = io.StringIO()
+        with patch('industry_radar.management.commands.collect_comparison_sample.call_command') as collect:
+            call_command('collect_comparison_sample', stdout=output)
+        collect.assert_not_called()
+        plan = json.loads(output.getvalue())
+        self.assertEqual(len(plan['reports']), 6)
+        self.assertEqual(plan['ai_calls'], 0)
+
+    def test_collection_failure_is_not_silently_reported_as_success(self):
+        output = io.StringIO()
+        with patch('industry_radar.management.commands.collect_comparison_sample.call_command',
+                   side_effect=CommandError('DART_NETWORK_FAILURE')) as collect:
+            with self.assertRaisesMessage(CommandError, 'SAMPLE_INCOMPLETE'):
+                call_command('collect_comparison_sample', collect=True, stdout=output)
+        self.assertEqual(collect.call_count, 6)
+        self.assertTrue(all(r['status'] == 'failed' for r in json.loads(output.getvalue())['reports']))
+        self.assertEqual(json.loads(output.getvalue())['reports'][0]['error'], 'DART_NETWORK_FAILURE')
+
+    def test_sale_contract_flag_does_not_change_stage_or_approve(self):
+        observation = SimpleNamespace(
+            case=SimpleNamespace(company_id=1, subject={'type': 'group'}),
+            report=SimpleNamespace(company_id=1, fiscal_year=2024),
+            stage='planned', event_date=None, change_kind='business_changes',
+            evidence=[{'quote': '지분을 매도하는 계약을 체결하였습니다.'}],
+        )
+        codes = {row['code'] for row in audit_observation(observation)}
+        self.assertIn('possible_exit_review', codes)
+        self.assertIn('event_date_unknown', codes)
+        self.assertIn('subject_scope_review', codes)
+        self.assertEqual(observation.stage, 'planned')
+
+    def test_planned_date_and_old_event_remain_review_flags(self):
+        observation = SimpleNamespace(
+            case=SimpleNamespace(company_id=1, subject={'type': 'parent'}),
+            report=SimpleNamespace(company_id=1, fiscal_year=2024),
+            stage='planned', event_date={'value': '2021', 'precision': 'year'},
+            change_kind='new_businesses', evidence=[],
+        )
+        codes = {row['code'] for row in audit_observation(observation)}
+        self.assertIn('planned_date_is_not_actual_event', codes)
+        self.assertIn('historical_event_in_later_report', codes)

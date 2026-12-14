@@ -20,6 +20,103 @@ tags:
   description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/benchmark/me/recommendations/:
+    get:
+      tags:
+      - benchmark
+      operationId: benchmark_member_recommendations_retrieve
+      summary: 추천 준비 상태·범위 내 자료 수량·유효 캐시 조회
+      description: 구현됨. 본인만 접근, GMS 호출 없음. 승인/정정/프로필 변경 시 캐시 무효.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: company_id
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+          description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+      - name: candidate_years
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: integer
+            minimum: 2021
+            maximum: 2025
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          default:
+          - 2021
+          - 2022
+          - 2023
+          - 2024
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+      responses:
+        '200':
+          description: 정상 응답. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRecommendationPrepared'
+        '400':
+          description: 허용하지 않은 필드·중복 연도·미래 기준일·동의 누락.
+        '401':
+          description: JWT 인증 필요.
+        '404':
+          description: 본인 소유가 아닌 분석 또는 없는 기업.
+        '409':
+          description: 회사 정보·특징·비교 데이터 미준비, 입력 변경, 동시 유료 요청.
+        '429':
+          description: AI 설명 일일 한도. 기본 비교와 완료 캐시 조회는 별도.
+    post:
+      tags:
+      - benchmark
+      operationId: benchmark_member_recommendations_create
+      summary: 과거 유사 기업·이후 확장 사례 계산과 선택적 AI 설명
+      description: 구현됨. 기본 비교는 AI 0회. 승인된 사례가 있고 명시 동의한 설명만 최대 1회 호출. 실패 시 계산 결과+unavailable 경고를 200으로 반환.
+        자동 재시도 없음. 유사도는 성공 확률이 아니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRecommendationRequest'
+      responses:
+        '200':
+          description: 정상 응답. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRecommendationResult'
+        '400':
+          description: 허용하지 않은 필드·중복 연도·미래 기준일·동의 누락.
+        '401':
+          description: JWT 인증 필요.
+        '404':
+          description: 본인 소유가 아닌 분석 또는 없는 기업.
+        '409':
+          description: 회사 정보·특징·비교 데이터 미준비, 입력 변경, 동시 유료 요청.
+        '429':
+          description: AI 설명 일일 한도. 기본 비교와 완료 캐시 조회는 별도.
   /api/benchmark/me/analysis/:
     get:
       tags: [benchmark]
@@ -1651,6 +1748,447 @@ components:
       schema:
         type: string
   schemas:
+    MemberRecommendationRequest:
+      type: object
+      properties:
+        company_id:
+          type: integer
+          minimum: 1
+        as_of:
+          type: string
+          format: date
+          description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+        candidate_years:
+          type: array
+          items:
+            type: integer
+            minimum: 2021
+            maximum: 2025
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          default:
+          - 2021
+          - 2022
+          - 2023
+          - 2024
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+        analysis_id:
+          type: integer
+          minimum: 1
+        expected_profile_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        generate_explanation:
+          type: boolean
+          default: false
+        external_ai_consent:
+          type: boolean
+          default: false
+      required:
+      - analysis_id
+      - expected_profile_hash
+      additionalProperties: false
+      anyOf:
+      - properties:
+          generate_explanation:
+            enum:
+            - false
+      - required:
+        - generate_explanation
+        - external_ai_consent
+        properties:
+          generate_explanation:
+            enum:
+            - true
+          external_ai_consent:
+            enum:
+            - true
+    MemberRecommendationExplanation:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - not_requested
+          - ready
+          - unavailable
+        facts:
+          type: array
+          items:
+            type: string
+        inference:
+          type: string
+          nullable: true
+        unknowns:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+      required:
+      - status
+      - facts
+      - inference
+      - unknowns
+      - evidence
+    MemberRecommendationObservation:
+      type: object
+      properties:
+        observation_id:
+          $ref: '#/components/schemas/DomainId'
+        product:
+          type: string
+        stage:
+          $ref: '#/components/schemas/Stage'
+        event_date:
+          $ref: '#/components/schemas/PartialDate'
+        observed_year:
+          $ref: '#/components/schemas/FiscalYear'
+        observed_at:
+          type: string
+          format: date-time
+        subsequent_event:
+          type: string
+          enum:
+          - confirmed
+          - unknown
+        summary:
+          type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+      required:
+      - observation_id
+      - product
+      - stage
+      - event_date
+      - observed_year
+      - observed_at
+      - subsequent_event
+      - summary
+      - evidence
+    MemberRecommendationCandidate:
+      type: object
+      properties:
+        candidate_key:
+          type: string
+        company_id:
+          $ref: '#/components/schemas/DomainId'
+        company_name:
+          type: string
+        matched_year:
+          $ref: '#/components/schemas/FiscalYear'
+        snapshot_id:
+          $ref: '#/components/schemas/DomainId'
+        case_id:
+          $ref: '#/components/schemas/DomainId'
+        title:
+          type: string
+        expansion_business:
+          type: string
+        subject:
+          type: object
+          additionalProperties: true
+        similarity_score:
+          type: number
+          minimum: -1
+          maximum: 1
+        novelty:
+          type: string
+          enum:
+          - unknown
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationObservation'
+        latest_stage:
+          $ref: '#/components/schemas/Stage'
+        explanation:
+          $ref: '#/components/schemas/MemberRecommendationExplanation'
+        supporting_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+      required:
+      - candidate_key
+      - company_id
+      - company_name
+      - matched_year
+      - snapshot_id
+      - case_id
+      - title
+      - expansion_business
+      - subject
+      - similarity_score
+      - novelty
+      - timeline
+      - latest_stage
+      - explanation
+    MemberHistoricalCompany:
+      type: object
+      properties:
+        company_id:
+          $ref: '#/components/schemas/DomainId'
+        name:
+          type: string
+        corp_code:
+          $ref: '#/components/schemas/CorpCode'
+        matched_year:
+          $ref: '#/components/schemas/FiscalYear'
+        snapshot_id:
+          $ref: '#/components/schemas/DomainId'
+        rcept_no:
+          $ref: '#/components/schemas/ReceiptNumber'
+        source_url:
+          type: string
+          format: uri
+        past_business:
+          type: string
+        reason:
+          type: string
+        similarity_score:
+          type: number
+          minimum: -1
+          maximum: 1
+      required:
+      - company_id
+      - name
+      - corp_code
+      - matched_year
+      - snapshot_id
+      - rcept_no
+      - source_url
+      - past_business
+      - reason
+      - similarity_score
+    MemberRecommendationResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ready
+          - no_candidates
+          - data_pending
+        query:
+          type: object
+          properties:
+            source:
+              type: string
+              enum:
+              - member_profile
+            analysis_id:
+              $ref: '#/components/schemas/DomainId'
+            profile_hash:
+              type: string
+            as_of:
+              type: string
+              format: date
+            candidate_years:
+              type: array
+              items:
+                $ref: '#/components/schemas/FiscalYear'
+            company_id:
+              type: integer
+              nullable: true
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 5
+          required:
+          - source
+          - analysis_id
+          - profile_hash
+          - as_of
+          - candidate_years
+          - company_id
+        algorithm_version:
+          type: string
+        grouping_version:
+          type: string
+        data_version:
+          type: string
+        eligible_company_count:
+          type: integer
+          minimum: 0
+        similar_companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberHistoricalCompany'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        unknown_novelty_results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        risk_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        excluded:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              count:
+                type: integer
+                minimum: 0
+            required:
+            - code
+            - count
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+            - code
+            - message
+        cache_hit:
+          type: boolean
+      required:
+      - status
+      - query
+      - algorithm_version
+      - grouping_version
+      - data_version
+      - eligible_company_count
+      - similar_companies
+      - results
+      - unknown_novelty_results
+      - risk_cases
+      - excluded
+      - warnings
+      - cache_hit
+      nullable: true
+    MemberRecommendationPrepared:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - not_started
+          - ready
+          - stale
+          - data_pending
+          - profile_required
+          - profile_analysis_required
+        member:
+          $ref: '#/components/schemas/MemberAnalysisResponse'
+        scope:
+          type: object
+          properties:
+            company_id:
+              type: integer
+              minimum: 1
+            as_of:
+              type: string
+              format: date
+              description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+            candidate_years:
+              type: array
+              items:
+                type: integer
+                minimum: 2021
+                maximum: 2025
+              minItems: 1
+              maxItems: 5
+              uniqueItems: true
+              default:
+              - 2021
+              - 2022
+              - 2023
+              - 2024
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 5
+              default: 3
+          required:
+          - as_of
+          - candidate_years
+          - limit
+        catalog:
+          type: object
+          properties:
+            collected_companies:
+              type: integer
+              minimum: 0
+            collected_reports:
+              type: integer
+              minimum: 0
+            approved_snapshots:
+              type: integer
+              minimum: 0
+            pending_snapshots:
+              type: integer
+              minimum: 0
+            approved_cases:
+              type: integer
+              minimum: 0
+            pending_cases:
+              type: integer
+              minimum: 0
+          required:
+          - collected_companies
+          - collected_reports
+          - approved_snapshots
+          - pending_snapshots
+          - approved_cases
+          - pending_cases
+        explanation_quota:
+          type: object
+          required:
+          - limit
+          - used
+          - remaining
+          - resets_at
+          - timezone
+          properties:
+            limit:
+              type: integer
+              minimum: 0
+            used:
+              type: integer
+              minimum: 0
+            remaining:
+              type: integer
+              minimum: 0
+            resets_at:
+              type: string
+              format: date-time
+            timezone:
+              type: string
+              enum:
+              - Asia/Seoul
+        result:
+          $ref: '#/components/schemas/MemberRecommendationResult'
+        eligible_company_count:
+          type: integer
+          minimum: 0
+      required:
+      - status
+      - member
+      - scope
+      - catalog
+      - explanation_quota
+      - result
     MemberAnalysisRequest:
       type: object
       additionalProperties: false
@@ -2102,6 +2640,49 @@ components:
       - profile_fetched_at
       - industry_category
       - collected_years
+    BusinessOverviewExcerpt:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: 공개 보고서의 파싱 검증된 원문 문단 발췌. AI 요약·추천이나 의미 승인 결과가 아님.
+      properties:
+        text:
+          type: string
+          minLength: 60
+          maxLength: 2000
+        source_block_id:
+          $ref: '#/components/schemas/DomainId'
+        section_path:
+          type: array
+          items:
+            type: string
+        fiscal_year:
+          $ref: '#/components/schemas/FiscalYear'
+        rcept_no:
+          $ref: '#/components/schemas/ReceiptNumber'
+        source_url:
+          type: string
+          format: uri
+        char_start:
+          type: integer
+          enum:
+          - 0
+        char_end:
+          type: integer
+          minimum: 60
+          maximum: 2000
+        truncated:
+          type: boolean
+      required:
+      - text
+      - source_block_id
+      - section_path
+      - fiscal_year
+      - rcept_no
+      - source_url
+      - char_start
+      - char_end
+      - truncated
     Report:
       type: object
       description: ''
@@ -2151,6 +2732,8 @@ components:
           - data_pending
           - no_reports
           description: 공개 승인 활성 스냅샷/검토 대기/처리 준비/보고서 없음 순으로 집계. 추천·RAG 준비와 별도.
+        business_overview:
+          $ref: '#/components/schemas/BusinessOverviewExcerpt'
       required:
       - id
       - fiscal_year
@@ -2165,6 +2748,7 @@ components:
       - report_name
       - is_withdrawn
       - analysis_status
+      - business_overview
     Citation:
       type: object
       description: 공개 API 인용 구조. 저장 evidence의 hash/start/end/claim_key와 다르며 메타데이터를 서버에서 보강한다.

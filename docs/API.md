@@ -127,6 +127,13 @@ available_years는 승인 활성 스냅샷의 연도이고 collected_years는 �
 부활시키지 않는다. include_versions=true는 비선택 버전도 메타데이터로 반환한다.
 detail.profile은 공개 표시 항목 5개만 반환한다. 검색·상세·보고서는 외부 API 호출이 없다.
 
+2026-12-14 조사 흐름 보완: reports.business_overview는 파싱 검증을 통과한 공개 원문
+사업개요 문단(최대 2,000자), 절 제목·연도·접수번호·출처·문자 범위·잘림 여부를 반환한다.
+준비된 문단이 없으면 null이다. 검토 전 AI facts를 공개하는 기능이 아니며, 화면에
+‘공시 원문 발췌·전체 기업 요약 아님’을 표시한다. 기본정보는 현재 개황, 발췌는 선택 연도다.
+본문 해시가 다르거나 quarantined인 블록은 발췌에서 제외한다.
+활성 파서가 있으면 해당 버전, 없으면 현재 파서의 개별 검증 문단만 사용한다.
+
 > JWT 인증 구현 완료 범위와 현재 요청/응답은 [AUTH_API.md](AUTH_API.md)를 따른다. 아래 세션 기반 인증 상세·OpenAPI의 인증 응답은 이전 계약이며 사용하지 않는다. 회원가입·로그인·갱신·로그아웃·내 정보 6개 endpoint가 연결됐다. 업무 API는 아직 별도 구현 대상이다.
 
 > 2026-12-11 변경 승인: 회원 인증은 JWT, 닉네임·내 회사 정보 및 구글 로그인 최초 설정을 도입한다. 상세 입력·보안·구현 순서는 [회원·회사 입력 기준](ACCOUNT_ONBOARDING.md)을 따른다. 아래 세션/CSRF 로그인 응답과 기존 OpenAPI는 이전 계약이며 JWT 구현 전에 갱신해야 한다. 현재 JWT·구글 인증은 미구현이다.
@@ -407,3 +414,6 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 - 내부 data_pending은 공개 409 analysis_not_ready, 공급자 설정/한도/크레딧/일시 실패는 503 ai_unavailable로 매핑한다. timeout 504, 인용 차단 502는 유지한다.
 
 타임라인·사례 상세는 현재 명시된 두 DTO를 보존한다. 공통 구조 통일/축약형의 의미는 E02 미정이므로 모델 구현 전에 합의한다. 모든 미정이 해결된 최종 serializer라고 보고하지 않는다.
+
+
+2026-12-14: [Recommendation implementation, data review gates and validation](reviews/RECOMMENDATION_IMPLEMENTATION.md).

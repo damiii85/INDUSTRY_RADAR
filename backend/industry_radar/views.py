@@ -1,6 +1,8 @@
+import hashlib
+
 from django.core.paginator import EmptyPage, Paginator
 from django.db import transaction
-from django.db.models import BooleanField, Case, Count, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import BooleanField, Case, Count, Exists, F, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,10 +17,14 @@ from common.pagination import PublicPagination
 from accounts.serializers import StrictSerializer
 from companies.models import Company
 from companies.services import annotated_reports, analysis_status
-from .models import BusinessReport, InsightComment, InsightCommentLike, InsightPost, InsightPostLike
+from .models import (
+    BusinessReport, SourceBlock, InsightComment, InsightCommentLike, InsightPost, InsightPostLike,
+)
 from .serializers import (
     CommentInput, CommentOutput, CompanyQuery, PageInput, PostInput, PostOutput, PostQuery,
 )
+from .parsing import PARSER_VERSION
+from .report_selection import selected_report_ids
 
 
 class ReportQuerySerializer(StrictSerializer):
@@ -32,17 +38,40 @@ class ReportQuerySerializer(StrictSerializer):
 class PublicReportSerializer(serializers.ModelSerializer):
     selected = serializers.BooleanField(read_only=True)
     analysis_status = serializers.SerializerMethodField()
+    business_overview = serializers.SerializerMethodField()
 
     class Meta:
         model = BusinessReport
         fields = [
             'id', 'fiscal_year', 'period_end', 'rcept_no', 'filed_at',
             'filed_at_precision', 'report_name', 'is_correction', 'is_withdrawn',
-            'selected', 'analysis_state', 'analysis_status', 'source_url',
+            'selected', 'analysis_state', 'analysis_status', 'source_url', 'business_overview',
         ]
 
     def get_analysis_status(self, report):
         return analysis_status([report])
+
+    def get_business_overview(self, report):
+        if report.is_withdrawn:
+            return None
+        version = report.active_parser_version or PARSER_VERSION
+        for block in report.public_paragraphs:
+            if block.parser_version != version:
+                continue
+            if not any('사업의 개요' in title for title in block.section_path):
+                continue
+            if hashlib.sha256(block.text.encode('utf-8')).hexdigest() != block.text_sha256:
+                continue
+            if len(block.text) < 60:
+                continue
+            text = block.text[:2000]
+            return {
+                'text': text, 'source_block_id': block.pk,
+                'section_path': block.section_path, 'fiscal_year': report.fiscal_year,
+                'rcept_no': report.rcept_no, 'source_url': report.source_url,
+                'char_start': 0, 'char_end': len(text), 'truncated': len(text) < len(block.text),
+            }
+        return None
 
 
 class CompanyReportsView(ListAPIView):
@@ -60,23 +89,22 @@ class CompanyReportsView(ListAPIView):
         versions = annotated_reports().filter(
             company_id=self.kwargs['pk'], filed_at__date__lte=params['as_of'],
         )
-        later = versions.filter(
-            fiscal_year=OuterRef('fiscal_year'), report_type=OuterRef('report_type'),
-        ).filter(
-            Q(filed_at__gt=OuterRef('filed_at'))
-            | Q(filed_at=OuterRef('filed_at'), rcept_no__gt=OuterRef('rcept_no'))
-            | Q(filed_at=OuterRef('filed_at'), rcept_no=OuterRef('rcept_no'),
-                pk__gt=OuterRef('pk')),
-        )
         versions = versions.annotate(selected=Case(
-            When(is_withdrawn=True, then=Value(False)),
-            default=~Exists(later), output_field=BooleanField(),
+            When(pk__in=selected_report_ids(params['as_of']), then=Value(True)),
+            default=Value(False), output_field=BooleanField(),
         ))
         if 'year' in params:
             versions = versions.filter(fiscal_year=params['year'])
         if not params['include_versions']:
             versions = versions.filter(selected=True)
-        return versions.order_by('-fiscal_year', '-filed_at', '-rcept_no', '-pk')
+        paragraphs = SourceBlock.objects.filter(
+            review_state='ready', kind='paragraph',
+        ).filter(
+            Q(parser_version=PARSER_VERSION) | Q(parser_version=F('report__active_parser_version')),
+        ).only('id', 'report_id', 'parser_version', 'section_path', 'text', 'text_sha256').order_by('order')
+        return versions.order_by('-fiscal_year', '-filed_at', '-rcept_no', '-pk').prefetch_related(
+            Prefetch('sourceblock_set', queryset=paragraphs, to_attr='public_paragraphs'),
+        )
 
 
 def active_posts():

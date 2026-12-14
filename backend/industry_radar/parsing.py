@@ -13,7 +13,7 @@ from .models import BusinessReport, SourceBlock
 from .services import DartError, validate_archive
 
 
-PARSER_VERSION = 'business-xml-v2'
+PARSER_VERSION = 'business-xml-v3'
 
 
 def tag(element):
@@ -127,6 +127,7 @@ def extract_blocks(content):
                 for row in element.iter() if tag(row) == 'TR'
             ]}
         isolated = False
+        isolated_ampersands = 0
         # A recovered document can still contain intact individual paragraphs.
         # Require the original fragment and nearest heading to parse strictly,
         # and exactly match extracted text/section. Tables remain quarantined.
@@ -136,7 +137,12 @@ def extract_blocks(content):
             headings = list(re.finditer(r'<(?:TITLE|SUBTITLE)\b[^>]*>.*?</(?:TITLE|SUBTITLE)>', original_text[:start], re.S))
             if fragment and headings:
                 try:
-                    paragraph = etree.fromstring(fragment[1].encode('utf-8'), etree.XMLParser(
+                    # Escape only literal bare ampersands (e.g. E&M). Do not
+                    # recover structure or repair unknown tags in this fragment.
+                    pattern = r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)'
+                    isolated_ampersands = len(re.findall(pattern, fragment[1]))
+                    paragraph_xml = re.sub(pattern, '&amp;', fragment[1])
+                    paragraph = etree.fromstring(paragraph_xml.encode('utf-8'), etree.XMLParser(
                         resolve_entities=False, no_network=True, load_dtd=False,
                     ))
                     heading = etree.fromstring(headings[-1][0].encode('utf-8'), etree.XMLParser(
@@ -157,6 +163,7 @@ def extract_blocks(content):
                 'xpath': tree.getroottree().getpath(element),
                 'parsing': diagnostics,
                 'isolated_original_paragraph_verified': isolated,
+                'isolated_original_ampersands_escaped': isolated_ampersands,
             },
         })
     if not blocks:

@@ -8,6 +8,7 @@ const props = defineProps({
   profileLoading: Boolean,
   profileSaving: Boolean,
 })
+const emit = defineEmits(['updated'])
 const state = ref(null)
 const loading = ref(false)
 const running = ref(false)
@@ -17,7 +18,7 @@ const runError = ref('')
 const labels = {
   profile_required: '회사 정보를 먼저 저장해 주세요.', not_started: '회사 특징 분석을 시작할 수 있어요.',
   running: '이 계정의 AI 요청이 진행 중입니다.', needs_more_information: '사업 소개를 보완해 주세요.',
-  ready_for_comparison: '우리 회사 특징 분석이 완료됐어요.', stale: '저장한 회사 정보가 변경됐어요. 다시 분석해 주세요.',
+  ready_for_comparison: '입력한 회사 정보에서 비교용 특징을 정리했어요.', stale: '저장한 회사 정보가 변경됐어요. 다시 분석해 주세요.',
   failed: '지난 분석을 완료하지 못했어요.',
 }
 const fields = [
@@ -56,7 +57,10 @@ async function startAnalysis() {
     const result = await authenticatedRequest(path, { method: 'POST', body: {
       expected_profile_hash: state.value.profile_hash, external_ai_consent: true,
     } })
-    if (current === generation && auth.user?.id === owner) state.value = result
+    if (current === generation && auth.user?.id === owner) {
+      state.value = result
+      emit('updated')
+    }
   } catch (failure) {
     if (current !== generation || auth.user?.id !== owner) return
     runError.value = failure.message || '서버 연결을 확인해 주세요. 분석을 자동으로 다시 실행하지 않습니다.'
@@ -94,6 +98,7 @@ onBeforeUnmount(() => { ++generation; ++statusSequence })
     <p v-if="runError" role="alert">{{ runError }}</p>
     <template v-if="state">
       <p class="status" role="status">{{ running ? 'AI가 분석하고 있습니다. 잠시 기다려 주세요.' : labels[state.status] }}</p>
+      <p v-if="state.status === 'ready_for_comparison'">현재 결과는 우리 회사의 비교용 특징이며, 다른 기업의 사례를 연결한 신사업 추천 결과는 아닙니다.</p>
       <p v-if="state.quota">오늘 새 분석 {{ state.quota.used }} / {{ state.quota.limit }}회 사용 · 기존 결과 조회는 추가 호출하지 않습니다.</p>
       <p v-if="state.quota && state.quota.remaining === 0">일일 한도를 사용했습니다. 한국시간 다음 날 0시 이후 다시 실행할 수 있어요.</p>
       <template v-if="state.status !== 'profile_required' && state.status !== 'ready_for_comparison'">

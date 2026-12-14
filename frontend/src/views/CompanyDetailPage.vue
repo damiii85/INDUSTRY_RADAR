@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRequest } from '../api'
-import { auth } from '../auth'
+import { auth, accountRequest } from '../auth'
+import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
+import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
@@ -13,13 +15,43 @@ const years = computed(() => [...new Set(reports.value.map((report) => report.fi
 const year = ref(Number(new URLSearchParams(window.location.search).get('year')) || null)
 const loading = ref(false)
 const error = ref('')
-const sections = ['현재 유사 기업', '과거 유사 기업', '사업 변화 타임라인', '신사업 검토 후보']
-const activeSection = ref('사업 변화 타임라인')
+const memberProfile = ref(null)
+const profileLoading = ref(false)
+const profileError = ref('')
+const recommendationRefresh = ref(0)
 const report = computed(() => reports.value.find((item) => item.fiscal_year === year.value))
 const statusLabels = { ready: '공개 분석 준비 완료', review_required: 'AI 분석 검토 대기', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
 const filedDate = computed(() => report.value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul' }).format(new Date(report.value.filed_at)) : '')
+const homepage = computed(() => {
+  try {
+    const url = new URL(company.value?.profile.hmpg_url)
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null
+  } catch { return null }
+})
+const established = computed(() => {
+  const value = company.value?.profile.est_dt || ''
+  return /^\d{8}$/.test(value) ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}` : value
+})
 let controller = null
 let sequence = 0
+let memberSequence = 0
+
+async function loadMemberProfile() {
+  const owner = auth.user?.id
+  const current = ++memberSequence
+  memberProfile.value = null
+  profileError.value = ''
+  if (!owner) { profileLoading.value = false; return }
+  profileLoading.value = true
+  try {
+    const data = await accountRequest('me/company')
+    if (owner === auth.user?.id && current === memberSequence) memberProfile.value = data.company_profile
+  } catch (failure) {
+    if (owner === auth.user?.id && current === memberSequence) profileError.value = failure.message
+  } finally {
+    if (current === memberSequence) profileLoading.value = false
+  }
+}
 
 async function loadCompany() {
   controller?.abort()
@@ -46,12 +78,13 @@ async function loadCompany() {
 }
 
 watch(() => props.companyId, loadCompany, { immediate: true })
+watch(() => auth.user?.id, loadMemberProfile, { immediate: true })
 watch(year, (value) => {
   const params = new URLSearchParams(window.location.search)
   if (value) params.set('year', value)
   window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
 })
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 </script>
 
 <template>
@@ -73,16 +106,50 @@ onBeforeUnmount(() => controller?.abort())
             <div><dt>산업 분류</dt><dd>{{ company.industry_category || (company.industry_code ? `업종 코드 ${company.industry_code}` : '미확인') }}</dd></div>
             <div><dt>공개 분석 연도</dt><dd>{{ company.available_years.length ? `${company.available_years.join(', ')}년` : '공개 승인된 분석 없음' }}</dd></div>
             <div><dt>수집 보고서</dt><dd>{{ company.collected_years.length ? `${company.collected_years.join(', ')}년` : '미수집' }}</dd></div>
+            <div><dt>영문명</dt><dd>{{ company.profile.corp_name_eng || '미확인' }}</dd></div>
+            <div><dt>대표자</dt><dd>{{ company.profile.ceo_nm || '미확인' }}</dd></div>
+            <div><dt>설립일</dt><dd>{{ established || '미확인' }}</dd></div>
+            <div><dt>홈페이지</dt><dd><a v-if="homepage" :href="homepage" target="_blank" rel="noopener noreferrer">{{ homepage }}</a><span v-else>미확인</span></dd></div>
           </dl>
+          <p class="description">기본정보는 최근 기업개황 조회값입니다. 아래 사업개요는 선택한 보고서 연도를 기준으로 표시합니다.</p>
         </div>
         <label class="year-picker">
-          기준 사업연도
+          사업개요 조회 연도
           <select v-model="year" :disabled="!years.length">
             <option v-if="!years.length" :value="null">보고서 없음</option>
             <option v-if="year && !years.includes(year)" :value="year">{{ year }}년 (미확보)</option>
             <option v-for="item in years" :key="item" :value="item">{{ item }}년</option>
           </select>
         </label>
+      </section>
+
+      <section class="panel report-panel" aria-labelledby="overview-title">
+        <h2 id="overview-title">사업 개요</h2>
+        <template v-if="report?.business_overview">
+          <p class="description">{{ report.fiscal_year }}년 사업보고서의 원문 발췌입니다. AI 추천이나 기업 전체 요약이 아닙니다.</p>
+          <p class="description">{{ report.business_overview.section_path.join(' → ') }}</p>
+          <p class="business-overview">{{ report.business_overview.text }}</p>
+          <p v-if="report.business_overview.truncated" class="description">긴 문단의 앞부분을 표시했습니다.</p>
+          <a :href="report.business_overview.source_url" target="_blank" rel="noopener noreferrer">출처: {{ report.fiscal_year }}년 사업보고서</a>
+        </template>
+        <p v-else class="description">선택한 연도에 표시할 수 있는 원문 사업개요가 아직 준비되지 않았습니다.</p>
+      </section>
+
+      <section class="panel report-panel" aria-labelledby="member-context-title">
+        <h2 id="member-context-title">우리 회사 기준으로 조사하기</h2>
+        <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
+        <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
+        <p v-else-if="profileLoading" role="status">저장한 회사 정보를 불러오고 있습니다.</p>
+        <p v-else-if="profileError" role="alert">{{ profileError }} <button @click="loadMemberProfile">다시 확인</button></p>
+        <template v-else-if="memberProfile">
+          <h3>{{ memberProfile.company_name }}</h3>
+          <p>{{ memberProfile.business_description }}</p>
+          <p class="description">관심 분야: {{ memberProfile.interests || '미입력' }}</p>
+          <details><summary>회사 정보를 수정하려면</summary><a href="/mypage">마이페이지 회사 설정</a></details>
+          <MemberAnalysisPanel :profile-version="memberProfile" :profile-loading="profileLoading" @updated="recommendationRefresh++" />
+        </template>
+        <p v-else>맞춤 분석에 사용할 회사 정보가 없습니다. <a href="/mypage">회사 정보 입력하기</a></p>
+        <p class="description">회사 특징 정리 후 아래에서 과거 기업과 확장 사례를 비교할 수 있습니다.</p>
       </section>
 
       <section class="panel report-panel" aria-labelledby="report-title">
@@ -97,30 +164,13 @@ onBeforeUnmount(() => controller?.abort())
         <p class="description">재무·연구개발 차트는 실제 데이터 연결을 준비 중입니다.</p>
       </section>
 
-      <div class="analysis-nav" role="group" aria-label="기업 분석 항목">
-        <button
-          v-for="section in sections"
-          :key="section"
-          type="button"
-          :aria-pressed="activeSection === section"
-          aria-controls="analysis-panel"
-          @click="activeSection = section"
-        >{{ section }}</button>
-      </div>
+      <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" />
 
-      <div class="analysis-layout">
-        <section id="analysis-panel" class="panel" aria-labelledby="analysis-title">
-          <h2 id="analysis-title">{{ activeSection }}</h2>
-          <p class="empty">{{ activeSection }} 연결을 준비 중입니다. 승인된 공시와 실제 확장 사례를 바탕으로 제공할 예정입니다.</p>
-          <a :href="auth.user ? '/mypage#company-analysis' : '/login'">{{ auth.user ? '우리 회사 특징 분석하기' : '로그인하고 우리 회사 정보 입력하기' }}</a>
-        </section>
-
-        <aside class="panel rag-panel" aria-labelledby="rag-title">
+        <aside class="panel rag-panel report-panel" aria-labelledby="rag-title">
           <h2 id="rag-title">AI RAG 분석</h2>
           <p class="description">공시 원문을 근거로 기업의 사업 변화와 신사업 사례를 살펴보는 기능입니다.</p>
           <p class="empty">공시 검색과 답변 기능을 준비 중이에요.</p>
         </aside>
-      </div>
     </template>
 
     <section v-else class="panel" aria-labelledby="missing-title">
@@ -132,6 +182,8 @@ onBeforeUnmount(() => controller?.abort())
 
 <style scoped>
 .report-panel { margin-top: 20px; }
+.business-overview { line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+dd { overflow-wrap: anywhere; }
 .detail-page {
   width: min(1280px, calc(100% - 2 * clamp(16px, 5.55vw, 80px)));
   margin-inline: auto;
