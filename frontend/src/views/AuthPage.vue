@@ -79,8 +79,17 @@ if (!props.signup && new URLSearchParams(window.location.search).get('registered
         <form @submit.prevent="submit" @input="clearFeedback">
           <label>
             아이디
-            <input name="login_id" autocomplete="username" maxlength="150" :aria-invalid="!!fields.login_id" required />
-            <small v-if="fields.login_id" class="feedback">{{ fields.login_id.join(' ') }}</small>
+            <input
+              name="login_id"
+              autocomplete="username"
+              :autocapitalize="signup ? 'none' : undefined"
+              maxlength="150"
+              :aria-invalid="!!fields.login_id"
+              :aria-describedby="fields.login_id || signup ? 'login-id-feedback' : undefined"
+              required
+            />
+            <small v-if="fields.login_id" id="login-id-feedback" class="feedback" role="alert">{{ fields.login_id.join(' ') }}</small>
+            <small v-else-if="signup" id="login-id-feedback" class="field-hint">영문 소문자와 숫자만 사용해 주세요.</small>
           </label>
           <label v-if="signup">
             이메일
@@ -283,6 +292,14 @@ small.feedback {
 
 small.feedback span {
   display: block;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 6px;
+  color: #52647b;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 :focus-visible {

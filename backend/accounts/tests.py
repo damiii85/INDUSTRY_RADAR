@@ -16,7 +16,7 @@ class AuthenticationTests(TestCase):
         self.client = APIClient(enforce_csrf_checks=True)
         self.csrf = self.client.get("/api/accounts/csrf/").data["csrf_token"]
         self.payload = {
-            "login_id": "radar_member", "password": "Sample-Secret!52",
+            "login_id": "radarmember1", "password": "Sample-Secret!52",
             "password_confirm": "Sample-Secret!52",
             "email": "member@example.com",
         }
@@ -41,11 +41,11 @@ class AuthenticationTests(TestCase):
     def test_signup_hashes_password_and_creates_profile_without_company(self):
         response = self.signup()
         self.assertEqual(response.status_code, 201)
-        user = get_user_model().objects.get(username="radar_member")
+        user = get_user_model().objects.get(username="radarmember1")
         self.assertTrue(user.check_password(self.payload["password"]))
         self.assertNotEqual(user.password, self.payload["password"])
         self.assertTrue(AccountProfile.objects.get(user=user).nickname.startswith("탐색자_"))
-        self.assertEqual(response.data["user"]["login_id"], "radar_member")
+        self.assertEqual(response.data["user"]["login_id"], "radarmember1")
         self.assertNotIn("username", response.data["user"])
         self.assertTrue(response.data["user"]["can_change_nickname"])
         self.assertFalse(hasattr(user, "company_profile"))
@@ -57,8 +57,20 @@ class AuthenticationTests(TestCase):
             self.assertEqual(response.status_code, 400, response.data)
             self.assertIn("error", response.data)
         self.assertEqual(get_user_model().objects.count(), 0)
-        self.signup()
-        self.assertEqual(self.signup().status_code, 400)
+        for login_id in ("Radar1", "radar_1", "radar!", "radar 1", "radar1 ", "레이더1"):
+            with self.subTest(login_id=login_id):
+                response = self.post("signup", {**self.payload, "login_id": login_id})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.data["error"]["fields"]["login_id"],
+                    ["영문 소문자와 숫자만 사용해 주세요."],
+                )
+        self.assertEqual(self.signup().status_code, 201)
+        duplicate = self.signup()
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(
+            duplicate.data["error"]["fields"]["login_id"], ["이미 존재하는 아이디입니다."],
+        )
 
     def test_csrf_required_on_all_cookie_endpoints(self):
         for endpoint in ("signup", "login", "token/refresh", "logout"):
@@ -145,7 +157,7 @@ class AuthenticationTests(TestCase):
     def test_company_and_nickname_are_private(self):
         from .models import MemberCompanyProfile
         self.authorize()
-        first = get_user_model().objects.get(username="radar_member")
+        first = get_user_model().objects.get(username="radarmember1")
         other = get_user_model().objects.create_user(username="other_member", password="Other-Secret!52")
         AccountProfile.objects.create(user=other, nickname="다른회원")
         MemberCompanyProfile.objects.create(user=other, company_name="비공개기업", industry="other", business_description="다른 회원의 비공개 회사 소개와 제품 정보입니다.")
