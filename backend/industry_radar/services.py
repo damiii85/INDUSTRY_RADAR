@@ -82,6 +82,27 @@ class DartClient:
                 return rows
         raise DartError('DART_PAGE_LIMIT')
 
+    def disclosure_inventory(self, corp_code, start, end, max_pages=3):
+        """All types and correction history. Inventory only, not event identity."""
+        if (not re.fullmatch(r'\d{8}', corp_code) or not 1 <= max_pages <= 10):
+            raise DartError('DART_INVALID_INVENTORY_SCOPE')
+        rows = []
+        for page in range(1, max_pages + 1):
+            data = self.get('list.json', {
+                'corp_code': corp_code, 'bgn_de': start, 'end_de': end,
+                'last_reprt_at': 'N', 'page_count': 100, 'page_no': page,
+            })
+            if data['status'] == '013':
+                return rows
+            for row in data.get('list', []):
+                if row.get('corp_code') != corp_code:
+                    raise DartError('DART_REPORT_COMPANY_MISMATCH')
+            rows.extend(data.get('list', []))
+            if page >= int(data.get('total_page', 1)):
+                return rows
+        # Never silently present a truncated inventory as complete.
+        raise DartError('DART_INVENTORY_PAGE_LIMIT')
+
 
 def validate_archive(content):
     """Inspect ZIP metadata without extracting untrusted files."""

@@ -202,3 +202,40 @@ class PublicCompanyAPITests(TestCase):
         _, rows, rejected = prepare_case_drafts(snapshot.pk)
         self.assertEqual(rows, [])
         self.assertEqual(rejected, 1)
+
+    def test_draft_keeps_plan_date_separate_from_actual_event(self):
+        text = '2025년 로봇 부품 양산을 시작할 예정입니다.'
+        block = self.source_paragraph(text=text, text_sha256=hashlib.sha256(text.encode()).hexdigest())
+        snapshot = self.snapshot(facts={'new_businesses': [{
+            'value': '로봇 부품', 'stage': 'planned', 'subject': 'parent',
+            'event_date': '2025',
+            'evidence': [{'source_block_id': block.pk, 'quote': block.text}],
+        }]}, validation={'input': {'passages': [
+            {'source_block_id': block.pk, 'text': block.text},
+        ]}})
+        observation = prepare_case_drafts(snapshot.pk)[1][0]['observation']
+        self.assertIsNone(observation.event_date)
+        self.assertIsNone(observation.planned_production_date)
+        self.assertEqual(observation.validation['planned_event_date'],
+                         {'value': '2025', 'precision': 'year'})
+
+    def test_regeneration_preserves_reviewed_case_link(self):
+        from industry_radar.case_review import link_draft_cases, review_plan
+        from industry_radar.models import BusinessCase, CaseObservation
+
+        block = self.source_paragraph()
+        snapshot = self.snapshot(facts={'new_businesses': [{
+            'value': 'AAM 사업 진출', 'stage': 'planned', 'subject': 'group',
+            'evidence': [{'source_block_id': block.pk, 'quote': block.text}],
+        }]}, validation={'input': {'passages': [{'source_block_id': block.pk, 'text': block.text}]}})
+        source = prepare_case_drafts(snapshot.pk)[1][0]['case']
+        target = BusinessCase.objects.create(
+            company=self.company, case_key='aam-canonical', title='AAM',
+            subject={'type': 'group'}, review_status='review_required', is_active=False,
+        )
+        plan = review_plan(source.pk, target.pk)
+        link_draft_cases(source.pk, target.pk, plan['expected_hash'], '같은 사업 주체와 같은 AAM 사업임을 검토')
+        row = prepare_case_drafts(snapshot.pk)[1][0]
+        self.assertFalse(row['created'])
+        self.assertEqual(row['case'].pk, target.pk)
+        self.assertEqual(CaseObservation.objects.count(), 1)

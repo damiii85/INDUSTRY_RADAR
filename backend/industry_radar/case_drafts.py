@@ -3,6 +3,7 @@
 from datetime import datetime
 import hashlib
 import json
+import re
 
 from django.db import transaction
 
@@ -13,6 +14,8 @@ from .parsing import PARSER_VERSION
 def event_date(value):
     if not isinstance(value, str):
         return None
+    if not re.fullmatch(r'\d{4}(-\d{2}){0,2}', value):
+        return None
     formats = {4: ('%Y', 'year'), 7: ('%Y-%m', 'month'), 10: ('%Y-%m-%d', 'day')}
     if len(value) not in formats:
         return None
@@ -22,6 +25,30 @@ def event_date(value):
     except ValueError:
         return None
     return {'value': value, 'precision': precision}
+
+
+def planned_schedule_date(value, evidence):
+    """Only preserve a schedule if the supplied quote explicitly ties date to a plan."""
+    parsed = event_date(value)
+    if not parsed:
+        return None
+    parts = value.split('-')
+    units = ('년', '월', '일')
+    pattern = r'\s*'.join(str(int(part)) + r'\s*' + unit
+                           for part, unit in zip(parts, units))
+    for proof in evidence:
+        quote = proof.get('quote', '')
+        if not isinstance(quote, str):
+            continue
+        for sentence in re.split(r'[.。\n]', quote):
+            match = re.search(pattern, sentence)
+            if not match:
+                continue
+            tail = sentence[match.end():]
+            plan = re.search(r'예정|계획|목표', tail)
+            if plan and not re.search(r'설립|출범|완료|종결|체결|\d{4}\s*년', tail[:plan.start()]):
+                return parsed
+    return None
 
 
 def prepare_case_drafts(snapshot_id):
@@ -80,16 +107,29 @@ def prepare_case_drafts(snapshot_id):
                              or report.fiscal_year < case.first_observed_fiscal_year)):
                     case.first_observed_fiscal_year = report.fiscal_year
                     case.save(update_fields=['first_observed_fiscal_year'])
+                # A reviewed link must survive regenerating the original snapshot's drafts.
+                linked = next((row for row in CaseObservation.objects.filter(
+                    report=report, event_key='ai-' + key,
+                    case__company_id=report.company_id,
+                ) if any(item.get('source_case_id') == case.pk
+                         for item in row.validation.get('case_link_history', []))), None)
+                if linked:
+                    rows.append({'case': linked.case, 'observation': linked, 'created': False})
+                    continue
                 observation, created_observation = CaseObservation.objects.get_or_create(
                     case=case, report=report, event_key='ai-' + key, defaults={
                         'product_label': value, 'change_kind': field,
                         'stage': fact.get('stage', 'unknown'),
-                        'event_date': event_date(fact.get('event_date')),
+                        'event_date': (None if fact.get('stage') == 'planned'
+                                       else event_date(fact.get('event_date'))),
                         'summary': value, 'evidence': evidence, 'review_status': 'review_required',
                         'validation': {
                             'source_snapshot_id': snapshot.pk, 'source_field': field,
                             'literal_quotes_checked': True, 'semantic_review': 'required',
                             'evidence_remapped_by_exact_text': evidence != checked,
+                            'planned_event_date': (planned_schedule_date(fact.get('event_date'), evidence)
+                                                   if fact.get('stage') == 'planned' else None),
+                            'extracted_date_claim': event_date(fact.get('event_date')),
                         },
                     },
                 )
