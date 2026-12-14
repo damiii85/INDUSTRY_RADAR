@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: INDUSTRY RADAR MVP API
-  version: 2.0.0-design
-  description: 2026-12-10 사용자 승인 통합 설계. 서비스는 모두 미구현. 기존 15개+커뮤니티 10개 operation. 120개 상장기업/2021~2025/600건 수집·유효 500건
-    목표, 공식 인정 단위 미정. AI/RAG 팀 Must. 세션+CSRF는 권고안이며 최종 방식·배포 origin은 미정. unsafe method CSRF, JSON 최대 32KiB. 남은 계약은
-    OPENAPI_REVIEW 참조. 예시는 실제 구현 응답이 아니다.
+  version: 2.1.0-partial-implementation
+  description: 2026-12-14 회원 회사 분석 GET/POST를 JWT로 구현했다. 나머지 업무 경로는 설계이며 추천/RAG 미구현.
+    기존 인증 경로의 sessionAuth는 과거 계약으로 현재 JWT 구현은 AUTH_API.md가 우선한다.
+    회원 분석은 본인 회사 정보와 명시적 실행 동의, 입력 해시, KST 일일 한도를 검증한다.
+    입력 예시는 계약 예시이며 실제 개인 정보를 포함하지 않는다. 남은 계약은 OPENAPI_REVIEW 참조.
 servers:
 - url: /
   description: 향후 Vue와 /api를 같은 origin으로 제공. Swagger Editor에서는 시각 검토용.
@@ -16,9 +17,58 @@ tags:
 - name: industry_radar
   description: 보고서/타임라인/사례/원문 근거/선택 범위 RAG. 기업 하위 URL도 이 앱 책임.
 - name: benchmark
-  description: 승인 특징 기반 현재·과거 유사도/신사업 후보 계산. 결과 저장 모델 없음.
+  description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/benchmark/me/analysis/:
+    get:
+      tags: [benchmark]
+      operationId: benchmark_member_analysis_retrieve
+      summary: 내 회사 분석 상태와 입력 해시 조회
+      description: 구현됨. 조회는 GMS를 호출하지 않는다. 다른 회원의 분석은 반환하지 않는다.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: 회사 미입력 상태 또는 본인의 분석 결과·한도. Cache-Control no-store.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemberAnalysisResponse'}
+        '401':
+          description: JWT 인증 필요.
+    post:
+      tags: [benchmark]
+      operationId: benchmark_member_analysis_create
+      summary: 저장된 내 회사 정보 분석 시작
+      description: >-
+        구현됨. 서버의 본인 프로필만 사용한다. 동의와 최신 입력 해시 확인 후 구조화·임베딩 최대 2회.
+        성공 단계 재사용, 캐시 조회는 새 사용량 예약 없음. 관심만 변경하면 특징 재사용.
+        실제 네트워크 호출 중 DB 잠금을 유지하지 않는다. 일일 한도 기본 2회, KST 기준.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemberAnalysisRequest'}
+      responses:
+        '200':
+          description: 비교 준비/정보 보완/실행 중 입력 변경으로 stale. 캐시 여부 포함.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemberAnalysisResponse'}
+        '400':
+          description: 동의 누락·false, 잘못된 해시 또는 허용하지 않은 필드.
+        '401':
+          description: JWT 인증 필요.
+        '409':
+          description: company_profile_required / profile_changed / analysis_in_progress.
+        '429':
+          description: ai_quota_exceeded. 캐시 결과는 소진 후에도 조회 가능.
+        '502':
+          description: citation_validation_failed. 잘못된 인용은 결과 공개 차단.
+        '503':
+          description: ai_unavailable. 설정/인증/한도/응답 오류, 자동 재시도 없음.
+        '504':
+          description: ai_timeout. 과금 여부 불명으로 기록하고 자동 재시도하지 않음.
   /api/accounts/csrf/:
     get:
       tags:
@@ -1487,6 +1537,11 @@ paths:
       - NF1202
 components:
   securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 실제 회원 API의 Access JWT. Refresh cookie와 혼용하지 않는다.
     sessionAuth:
       type: apiKey
       in: cookie
@@ -1566,6 +1621,83 @@ components:
       schema:
         type: string
   schemas:
+    MemberAnalysisRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_profile_hash, external_ai_consent]
+      properties:
+        expected_profile_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: GET에서 받은 최신 본인 프로필 해시.
+        external_ai_consent:
+          type: boolean
+          enum: [true]
+          description: 현재 사업 소개·산업의 외부 AI 전송 목적·범위를 확인한 명시적 실행.
+    MemberFeature:
+      type: object
+      additionalProperties: false
+      required: [value, source_field, quote, char_start, char_end]
+      properties:
+        value: {type: string, maxLength: 400}
+        source_field: {type: string, enum: [business_description]}
+        quote: {type: string, minLength: 1}
+        char_start: {type: integer, minimum: 0}
+        char_end:
+          type: integer
+          minimum: 1
+          description: Python Unicode 문자 기준 끝 위치(exclusive), 서버가 정확한 인용에서 계산.
+    MemberProfileSummary:
+      type: object
+      properties:
+        current_business:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        products_services:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        capabilities:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        customer_groups:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        plans:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+    MemberAnalysisResponse:
+      type: object
+      required: [status, profile_hash, analysis_id, profile_summary, current_business,
+        interests, missing_information, limitations, can_run, quota, cache_hit]
+      properties:
+        status:
+          type: string
+          enum: [profile_required, not_started, running, needs_more_information,
+            ready_for_comparison, stale, failed]
+        profile_hash: {type: string, nullable: true}
+        result_profile_hash: {type: string, nullable: true}
+        analysis_id: {type: integer, nullable: true}
+        profile_summary: {$ref: '#/components/schemas/MemberProfileSummary'}
+        current_business:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        interests: {type: string}
+        missing_information: {type: array, items: {type: string}}
+        limitations: {type: array, items: {type: string}}
+        can_run:
+          type: boolean
+          description: 동시 실행/일일 한도 기준 새 유료 실행 가능 여부. 캐시 조회는 별도.
+        quota:
+          type: object
+          required: [limit, used, remaining, resets_at, timezone]
+          properties:
+            limit: {type: integer, minimum: 0}
+            used: {type: integer, minimum: 0}
+            remaining: {type: integer, minimum: 0}
+            resets_at: {type: string, format: date-time}
+            timezone: {type: string, enum: [Asia/Seoul]}
+        cache_hit: {type: boolean}
+        error_code: {type: string}
     DomainId:
       type: integer
       description: 도메인 PK/FK. BigAutoField에 대응하는 양의 정수. JSON 숫자 유지.
