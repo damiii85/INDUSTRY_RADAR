@@ -1,5 +1,31 @@
 # DB 모델 설계 계약
 
+## 2026-12-14 회원 회사 분석 구현
+
+기존 공시용 9개 모델을 유지하고 benchmark의 0001_initial migration으로 아래 두 테이블을
+추가했다. 실제 개발 DB 적용 완료. accounts 프로필과 industry_radar의 vector 확장이 선행한다.
+
+| 모델 | 역할·핵심 저장 | 제약·소유권 |
+|---|---|---|
+| MemberAnalysis | 프로필/특징/처리 해시, 구조화 사실·quote/문자 범위, 원본 입력 버전(validation), 임베딩·모델·버전, 상태·오류·완료 시각 | (profile, processing_key) unique, 차원 NULL/1536, 본인 프로필 FK CASCADE |
+| AIUsageEvent | 사용자·request_key·작업·예약/시도 횟수, 실행 상태·usage/지연·안전 오류 | (user, operation, request_key) unique, running은 사용자당 최대 1개 partial unique |
+
+회원 상태는 running / needs_more_information / ready_for_comparison / failed다.
+profile_required/not_started/stale은 API에서 현재 프로필 해시와 결과를 비교해 계산한다.
+ready_for_comparison은 자기진술의 기계적 근거 검사 완료이며 공시 사실 승인과 다르다.
+프로필 변경 시 이전 분석을 덮어쓰지 않는다. 출처 offset은 validation.source_input의
+당시 business_description 기준이다. 현재 입력과 혼동하지 않는다.
+
+AIUsageEvent 상태는 running / succeeded / failed / uncertain이다. 실제 공급자 호출을 시도하기
+전에 actual_calls를 올리므로 청구 확정 횟수가 아니다. 예약과 KST 일일 한도는 사용자 행 잠금으로
+원자 처리하고 네트워크 호출은 트랜잭션 밖에서 수행한다. 비정상 종료의 running은 자동 해제하지 않는다.
+실제 프로세스·usage를 확인하고 복구해야 중복 과금을 피할 수 있다.
+
+recommendation_cache와 response_cache/expires_at은 후속 추천/RAG용 필드이며 현재 기능에서
+사용하지 않는다. 대화 이력이나 새 공시 레코드를 만들지 않는다. 상세 필드는
+[DBML](ERD.dbml)과 backend/benchmark/models.py가 기준이다.
+아래의 ‘모델 미생성·추천 결과 테이블 없음’은 공시 초기 설계의 과거 상태다.
+
 상태: 2026-12-10 통합 범위 사용자 승인. 세부 미정은 OPENAPI_REVIEW에 보존. **모델/마이그레이션 미생성**. 기본 User와 auth/contenttypes 및 기존 vector 확장 마이그레이션은 유지한다. 앱 책임은 [ARCHITECTURE.md](ARCHITECTURE.md), 실행 순서는 [DATA_PIPELINE.md](DATA_PIPELINE.md)를 따른다.
 
 ## 1. 최소 모델 구성

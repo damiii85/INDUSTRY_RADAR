@@ -1,5 +1,111 @@
 # MVP API 계약 v2
 
+## 회원 회사 정보 기반 AI API 설계
+
+2026-12-14 시나리오 구현. **내 회사 분석 GET/POST는 구현했고 OpenAPI에도 반영했다.**
+추천/RAG는 아래 설계 단계이며 아직 구현하지 않았다.
+기존 회사 선택형 비교 endpoint는 보존하고 회원 자기소개 입력 경로를 추가한다.
+실제 구현 전에 OpenAPI·ERD/DBML·migration·serializer·화면을 이 설계와 함께 갱신한다.
+기존 본문의 sessionAuth는 과거 계약이며 실제 회원 API는 JWT Bearer 인증을 따른다.
+회사 입력/권한은 [ACCOUNT_ONBOARDING](ACCOUNT_ONBOARDING.md),
+계산·비용·실패 규칙은 [AI 시나리오](AI.md#회원-기준-5단계-시나리오-기능-설계)가 기준이다.
+
+| HTTP·경로 | 역할 | 권한·AI 호출 | 현재 상태 |
+|---|---|---|---|
+| GET/PUT `/api/accounts/me/company/` | 내 회사 정보 조회·저장 | 본인 회원, AI 0회 | 구현됨 |
+| GET `/api/benchmark/me/analysis/` | 현재 profile_hash·분석 상태·기존 결과·실행 가능 상태 조회 | 본인 회원, AI 0회 | 구현됨 |
+| POST `/api/benchmark/me/analysis/` | 저장한 내 회사 정보로 특징 추출·임베딩 | 회사 입력 회원, 최대 2회 | 구현됨 |
+| GET `/api/benchmark/me/recommendations/` | 본인의 마지막 추천 캐시 조회 | 회사 입력 회원, AI 0회 | 신규 설계 |
+| POST `/api/benchmark/me/recommendations/` | 과거 유사 기업·이후 사례 계산과 설명 묶음 생성 | 회사 입력+최신 특징 준비, 설명 최대 1회 | 신규 설계 |
+| POST `/api/radar/chat/` | 선택한 공시 범위 검색·질의응답 | 회사 입력 회원, 기본 최대 2회 | 기존 설계 경로, 서비스 미구현 |
+| GET 기업·보고서·변화·사례·근거 경로 | 공개 승인 자료 탐색 | 비회원 가능, AI 0회 | 기존 계약, 업무 API 구현 필요 |
+
+본인 경로에 user_id나 임의 회사 소개를 받지 않는다. 서버가 request.user의 프로필을 읽는다.
+클라이언트가 다른 analysis_id를 보내면 소유권을 확인하고 404로 처리한다.
+필수 회사 정보는 회사명·사업 소개·산업이며 관심 키워드는 선택이다.
+RAG는 최신 회원 특징 생성 성공까지 요구하지 않지만 유효 회사 정보는 요구한다.
+
+### 요청·응답 설계
+
+아래 JSON은 **향후 계약 예시이며 실행 결과가 아니다.** 전체 필드 타입/길이/enum은 구현 시 OpenAPI에 추가한다.
+
+GET 내 분석은 `profile_hash`, `status`, `analysis_id`, `profile_summary`, `limitations`,
+`can_run`, `quota`를 반환한다. 정보 미입력도 준비 화면을 표시하도록
+status=profile_required로 조회할 수 있다. 실행 POST에서는 409 company_profile_required다.
+분석 상태는 profile_required / not_started / running / needs_more_information /
+ready_for_comparison / stale / failed로 구분한다. ready_for_comparison은 사용자 진술의
+기계 검사 완료이며 공시 사실의 전문가 승인이 아니다.
+
+회사 분석 POST:
+
+```json
+{"expected_profile_hash":"<GET에서 받은 현재 해시>","external_ai_consent":true}
+```
+
+현재 입력 해시가 다르면 409 profile_changed로 중단하며 새 정보를 다시 확인하게 한다.
+실행 안내를 확인하지 않으면 AI를 호출하지 않는다. 비밀번호·이메일·닉네임은 전송하지 않는다.
+완료 응답은 `analysis_id`, `status`, `profile_hash`, `current_business`, `interests`,
+`missing_information`, `limitations`, `cache_hit`를 포함한다. 각 추출값에는 원본 자기소개
+필드명·char_start/char_end·정확한 quote를 포함한다. 입력 불충분은 200
+needs_more_information이며 임베딩을 생략한다. 실제 API 오류는 5xx로 구분한다.
+
+추천 POST:
+
+```json
+{
+  "analysis_id": 7,
+  "expected_profile_hash": "<현재 프로필 해시>",
+  "candidate_years": [2021, 2022, 2023, 2024],
+  "as_of": "2026-12-14",
+  "limit": 3,
+  "external_ai_consent": true
+}
+```
+
+candidate_years는 지원하는 과거 스냅샷 연도 중 1~5개, limit은 1~5다. 현재 자기소개에
+reference_year나 rcept_no를 가짜로 부여하지 않는다. 각 후보는 일치 과거 보고서와 이후
+관찰 보고서를 구분해서 반환한다. as_of 이후 문서는 두 단계 모두 제외한다.
+
+응답은 `query`(source=member_profile, analysis_id, profile_hash, entered_at, as_of,
+candidate_years), `data_version`, `results`, `unknown_novelty_results`, `excluded`,
+`warnings`, `cache_hit`를 포함한다. results 항목은 과거 기업/연도/보고서·유사도·
+당시 사업·확장 분야·승인 사례·사건 시점·단계·근거·AI 설명으로 구성한다.
+unknown_novelty_results는 ‘처음 진출할 분야인지 추가 확인 필요’ 그룹이다.
+추천은 서버가 고정하고 AI는 순위를 바꾸지 않는다. AI 설명 실패는 계산 결과를
+유지한 200+explanation.status=unavailable+warning으로 반환한다.
+전체 데이터가 미준비면 409 analysis_not_ready, 적격 사례만 없으면 200 빈 결과다.
+
+RAG는 기존 company_id/years/case_id/as_of/question 범위를 유지하고
+`request_key`를 추가 설계한다. 동일 사용자의 같은 request_key는 같은 본문 해시와
+범위에만 사용할 수 있고 다르면 409 request_key_conflict다. 완료 결과는 짧은 기간
+재전송에 재사용한다. 초기 보존 시간 제안은 15분이며 만료 후 정리한다. 이는 대화
+이력 영구 저장 기능이 아니다. AIUsageEvent에는 질문 해시·임시 response_cache·expires_at을
+두고 원본 질문 전문은 기본적으로 저장하지 않는다. 저장 필드는 migration에 포함했지만
+RAG 재전송 처리·TTL 정리 기능은 아직 구현하지 않았다.
+
+### 공통 예외·비용 전제
+
+| HTTP·코드 | 조건 | 화면 처리 |
+|---|---|---|
+| 401 authentication_required | 익명/만료 인증 | 로그인 후 안전한 내부 경로 복귀 |
+| 409 company_profile_required | 회사 필수 정보 없음 | 회사 설정으로 안내 |
+| 409 profile_changed / profile_analysis_required | 입력 변경/맞춤 특징 미준비 | 최신 입력 확인·분석 시작 |
+| 409 analysis_in_progress | 같은 회원 유료 요청 진행 중 | 진행 상태 조회, 중복 실행 금지 |
+| 409 analysis_not_ready | 추천 데이터 공개 세트 미준비 | 자료 준비 안내, 즉석 수집 금지 |
+| 429 ai_quota_exceeded | 서버 사용량 한도 소진 | 사용 가능 시각·한도 표시 |
+| 502 citation_validation_failed | 허용하지 않은 ID/인용 불일치 | 답변 공개 차단·수동 재시도 안내 |
+| 503 ai_unavailable / 504 ai_timeout | GMS 오류/시간초과 | 안전한 안내, 자동 반복 금지 |
+
+캐시 소유권·입력/데이터 버전 유효성을 먼저 확인한 후 실제 유료 실행에만 예약·한도를 적용한다.
+단순 GET과 공개 조회는 어떤 상태에서도 GMS 호출을 일으키지 않는다. 신규 설계는 동기 응답으로
+시작하고 진행 중 상태를 GET으로 확인하며 별도 작업 큐가 있는 것처럼 202 완료를 약속하지 않는다.
+timeout 후 공급자 과금 여부는 불명일 수 있다. 오류 메시지에 공급자 본문·인증키·서버 경로를 넣지 않는다.
+
+현재 분석 API의 일일 한도는 MEMBER_AI_ANALYSES_PER_DAY(기본 2)이며 실패·시간초과 시도도
+사용량에 포함한다. actual_calls는 실제 청구 확정 횟수가 아닌 공급자 호출 시도 횟수다.
+한도·다음 KST 초기화 시각은 GET quota에서 확인한다. 입력 변경 중 완료된 결과는 stale로 표시한다.
+분석 시작 버튼과 결과 화면의 Vue 연결은 아직 후속 작업이다.
+
 > JWT 인증 구현 완료 범위와 현재 요청/응답은 [AUTH_API.md](AUTH_API.md)를 따른다. 아래 세션 기반 인증 상세·OpenAPI의 인증 응답은 이전 계약이며 사용하지 않는다. 회원가입·로그인·갱신·로그아웃·내 정보 6개 endpoint가 연결됐다. 업무 API는 아직 별도 구현 대상이다.
 
 > 2026-12-11 변경 승인: 회원 인증은 JWT, 닉네임·내 회사 정보 및 구글 로그인 최초 설정을 도입한다. 상세 입력·보안·구현 순서는 [회원·회사 입력 기준](ACCOUNT_ONBOARDING.md)을 따른다. 아래 세션/CSRF 로그인 응답과 기존 OpenAPI는 이전 계약이며 JWT 구현 전에 갱신해야 한다. 현재 JWT·구글 인증은 미구현이다.

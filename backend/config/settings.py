@@ -61,6 +61,9 @@ TIME_ZONE = "Asia/Seoul"
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Paid member analysis starts only on an explicit POST, never on profile save.
+MEMBER_AI_ANALYSES_PER_DAY = int(os.getenv('MEMBER_AI_ANALYSES_PER_DAY', '2'))
+
 # Keep the existing auth_user table and domain foreign keys.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
