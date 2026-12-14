@@ -47,6 +47,7 @@ class AuthenticationTests(TestCase):
         self.assertTrue(AccountProfile.objects.get(user=user).nickname.startswith("탐색자_"))
         self.assertEqual(response.data["user"]["login_id"], "radar_member")
         self.assertNotIn("username", response.data["user"])
+        self.assertTrue(response.data["user"]["can_change_nickname"])
         self.assertFalse(hasattr(user, "company_profile"))
         self.assertNotIn("password", response.data["user"])
 
@@ -112,3 +113,46 @@ class AuthenticationTests(TestCase):
     def test_auth_rate_limit(self):
         statuses = [self.login().status_code for _ in range(21)]
         self.assertEqual(statuses[-1], 429)
+
+    def authorize(self):
+        self.signup()
+        response = self.login()
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer " + response.data["access"])
+
+    def test_nickname_update_and_immutable_login_id(self):
+        self.authorize()
+        response = self.client.patch("/api/accounts/me/", {"nickname": "새닉네임"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["nickname"], "새닉네임")
+        self.assertFalse(response.data["user"]["can_change_nickname"])
+        locked = self.client.patch("/api/accounts/me/", {"nickname": "다시변경"}, format="json")
+        self.assertEqual(locked.status_code, 409)
+        self.assertEqual(locked.data["error"]["code"], "nickname_change_locked")
+        for payload in ({"nickname": " "}, {"login_id": "other"}, {"user_id": 2, "nickname": "새이름"}):
+            self.assertEqual(self.client.patch("/api/accounts/me/", payload, format="json").status_code, 400)
+
+    def test_company_create_replace_and_validation(self):
+        self.authorize()
+        url = "/api/accounts/me/company/"
+        self.assertIsNone(self.client.get(url).data["company_profile"])
+        payload = {"company_name": "예시기업", "industry": "software", "business_description": "공개 가능한 제품 기술과 주요 고객군에 대한 소개입니다."}
+        self.assertEqual(self.client.put(url, payload, format="json").status_code, 201)
+        self.assertEqual(self.client.put(url, {**payload, "interests": "로봇"}, format="json").status_code, 200)
+        for patch in ({"industry": "bad"}, {"business_description": "짧음"}, {"user_id": 2}):
+            self.assertEqual(self.client.put(url, {**payload, **patch}, format="json").status_code, 400)
+        self.assertEqual(self.client.get(url).data["company_profile"]["interests"], "로봇")
+
+    def test_company_and_nickname_are_private(self):
+        from .models import MemberCompanyProfile
+        self.authorize()
+        first = get_user_model().objects.get(username="radar_member")
+        other = get_user_model().objects.create_user(username="other_member", password="Other-Secret!52")
+        AccountProfile.objects.create(user=other, nickname="다른회원")
+        MemberCompanyProfile.objects.create(user=other, company_name="비공개기업", industry="other", business_description="다른 회원의 비공개 회사 소개와 제품 정보입니다.")
+        self.assertIsNone(self.client.get("/api/accounts/me/company/").data["company_profile"])
+        self.client.patch("/api/accounts/me/", {"nickname": "수정닉네임"}, format="json")
+        other.account_profile.refresh_from_db()
+        self.assertEqual(other.account_profile.nickname, "다른회원")
+        self.assertEqual(first.pk, self.client.get("/api/accounts/me/").data["user"]["id"])
+        self.client.credentials()
+        self.assertEqual(self.client.get("/api/accounts/me/company/").status_code, 401)

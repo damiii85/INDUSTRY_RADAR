@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import AccountProfile
+from .models import AccountProfile, MemberCompanyProfile
 
 User = get_user_model()
 
@@ -68,13 +68,30 @@ class EmptySerializer(StrictSerializer):
     pass
 
 
+class NicknameSerializer(StrictSerializer):
+    nickname = serializers.CharField(min_length=2, max_length=20)
+
+
+class CompanyProfileSerializer(StrictSerializer):
+    company_name = serializers.CharField(max_length=100)
+    business_description = serializers.CharField(min_length=20, max_length=1000)
+    industry = serializers.ChoiceField(choices=MemberCompanyProfile.Industry.choices)
+    interests = serializers.CharField(max_length=200, allow_blank=True, default="")
+
+
 class UserSerializer(serializers.ModelSerializer):
     login_id = serializers.CharField(source="username", read_only=True)
     nickname = serializers.SerializerMethodField()
+    can_change_nickname = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "login_id", "email", "nickname"]
+        fields = ["id", "login_id", "email", "nickname", "can_change_nickname"]
+
+    def get_can_change_nickname(self, user):
+        return not AccountProfile.objects.filter(
+            user=user, nickname_changed_at__isnull=False,
+        ).exists()
 
     def get_nickname(self, user):
         try:

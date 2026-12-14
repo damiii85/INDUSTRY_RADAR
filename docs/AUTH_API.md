@@ -1,5 +1,23 @@
 # JWT 인증 API: 프런트·커뮤니티 연결 기준
 
+### 닉네임 1회 변경 정책 추가
+
+user 응답에 can_change_nickname을 추가한다. 자동 생성 이후 최초 닉네임 변경만 허용하고 nickname_changed_at에 시각을 기록한다. 재변경은 409 nickname_change_locked다. 현재와 동일한 닉네임은 400이며 변경 기회를 소비하지 않는다. 화면은 변경 확인·완료 dialog를 제공한다. accounts/0003 migration 적용이 필요하며 기존 닉네임 변경 기록은 없으므로 적용 이전 회원의 과거 변경을 소급 판정하지 않는다. 산업 목록은 서버 12개 선택지와 같은 기본 목록을 화면에도 두어 일시 조회 실패 시 빈 드롭다운을 방지한다. 회사 정보 조회 오류는 별도로 안내한다.
+
+## 마이페이지 API (feature/account-settings)
+
+아래 API는 로그인한 본인 정보만 처리한다. 사용자 ID를 입력받지 않는다.
+
+| Method / URL | 입력 | 성공 |
+|---|---|---|
+| PATCH /api/accounts/me/ | {nickname}, 2~20자 | 200 {user} |
+| GET /api/accounts/me/company/ | 없음 | 200 {company_profile, industries} |
+| PUT /api/accounts/me/company/ | company_name,industry,business_description,interests(선택) | 최초 201, 수정 200 {company_profile} |
+
+미등록 company_profile은 null, industries는 {value,label} 배열이다. Bearer Access가 필요하다. 회사명 1~100자, 사업 소개 20~1000자, 관심 키워드 최대 200자, 산업은 반환된 선택지 코드를 사용한다. PUT은 전체 교체이며 관심 키워드 생략 시 빈 문자열이다. 공개 Company 원장과 독립된 사용자 입력으로 저장하고 직접 입력으로 전환할 때 기존 기업 링크를 해제한다. 오류는 기존 400/401/405 형식을 따른다. 닉네임 수정에 아이디·이메일 필드를 보내면 400이다.
+
+마이페이지 화면에서 닉네임·회사 입력과 저장, 산업 선택, 로딩·실패·재시도·입력 보존을 연결했다. 비밀번호 변경·탈퇴는 이번 범위가 아니다. 통합 테스트 10개 및 Vue 빌드 통과. 실브라우저 저장·새로고침 확인은 미실행이며 신규 migration은 없다.
+
 ## Vue 연결 후속 (feature/auth-ui)
 
 기존 AuthPage 디자인을 유지해 login_id·필수 이메일·자동 닉네임 API를 연결했다. 가입 성공 후 로그인, 로그인 성공 후 기업 검색으로 이동한다. 공통 auth.js는 Access를 메모리에만 두며 새 페이지 진입 시 CSRF 조회→Refresh→내 정보로 로그인 상태를 복구한다. Header의 로그인/로그아웃 상태와 MyPage의 기본 계정 표를 연결했다. 갱신은 한 페이지 내 중복 요청을 공유한다. 다중 탭의 동시 Refresh 경합은 별도 브라우저 검증 대상이다.

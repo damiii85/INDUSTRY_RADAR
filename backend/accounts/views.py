@@ -1,4 +1,8 @@
 from django.conf import settings
+from django.db import transaction
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.exceptions import APIException, ValidationError
 from django.middleware.csrf import get_token, rotate_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -11,6 +15,8 @@ from rest_framework.views import APIView
 
 from .serializers import EmptySerializer, LoginSerializer, SignupSerializer, UserSerializer
 from .services import login_user, revoke_refresh, rotate_refresh
+from .models import AccountProfile, MemberCompanyProfile
+from .serializers import CompanyProfileSerializer, NicknameSerializer
 
 
 class AuthThrottle(AnonRateThrottle):
@@ -113,3 +119,51 @@ class MeView(APIView):
         response = Response({"user": UserSerializer(request.user).data})
         response["Cache-Control"] = "no-store"
         return response
+
+    def patch(self, request):
+        serializer = NicknameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            profile = AccountProfile.objects.filter(user=request.user).first()
+            if profile and profile.nickname_changed_at is not None:
+                error = APIException("닉네임은 한 번만 변경할 수 있습니다.")
+                error.status_code = 409
+                raise error
+            if profile and profile.nickname == serializer.validated_data["nickname"]:
+                raise ValidationError({"nickname": ["현재와 다른 닉네임을 입력해 주세요."]})
+            AccountProfile.objects.update_or_create(
+                user=request.user,
+                defaults={**serializer.validated_data, "nickname_changed_at": timezone.now()},
+            )
+        response = Response({"user": UserSerializer(request.user).data})
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class CompanyProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = MemberCompanyProfile.objects.filter(user=request.user).first()
+        return Response({
+            "company_profile": CompanyProfileSerializer(profile).data if profile else None,
+            "industries": [
+                {"value": value, "label": label}
+                for value, label in MemberCompanyProfile.Industry.choices
+            ],
+        }, headers={"Cache-Control": "no-store"})
+
+    def put(self, request):
+        serializer = CompanyProfileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # User-entered company data never overwrites the public Company record.
+        profile, created = MemberCompanyProfile.objects.update_or_create(
+            user=request.user,
+            defaults={**serializer.validated_data, "company": None},
+        )
+        return Response(
+            {"company_profile": CompanyProfileSerializer(profile).data},
+            status=201 if created else 200,
+            headers={"Cache-Control": "no-store"},
+        )

@@ -11,6 +11,7 @@ class AccountProfile(models.Model):
         related_name="account_profile",
     )
     nickname = models.CharField(max_length=20, validators=[MinLengthValidator(2)])
+    nickname_changed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
