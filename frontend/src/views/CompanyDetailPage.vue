@@ -5,6 +5,7 @@ import { auth, accountRequest } from '../auth'
 import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
+import CompanyResearchEvidence from '../components/CompanyResearchEvidence.vue'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
@@ -124,6 +125,12 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
         </label>
       </section>
 
+      <nav class="evidence-navigation" aria-label="분석 근거 바로가기">
+        <a href="#revenue-heading">① 과거·현재 매출 구조</a>
+        <a href="#research-title">② 특허·산업 근거</a>
+        <a href="#recommendation-title">③ 우리 회사와 비교</a>
+      </nav>
+
       <section class="panel report-panel" aria-labelledby="overview-title">
         <h2 id="overview-title">사업 개요</h2>
         <template v-if="report?.business_overview">
@@ -166,6 +173,7 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
       </section>
 
       <CompanyRevenue :company-id="companyId" />
+      <CompanyResearchEvidence :company-id="companyId" />
       <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" />
 
         <aside class="panel rag-panel report-panel" aria-labelledby="rag-title">
@@ -183,6 +191,9 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 </template>
 
 <style scoped>
+.evidence-navigation { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+.evidence-navigation a { padding: 10px 14px; border: 1px solid #cad7eb; border-radius: 10px; background: white; color: #254d85; text-decoration: none; }
+:deep(h2[id]) { scroll-margin-top: calc(var(--header-height, 64px) + 16px); }
 .report-panel { margin-top: 20px; }
 .business-overview { line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
 dd { overflow-wrap: anywhere; }

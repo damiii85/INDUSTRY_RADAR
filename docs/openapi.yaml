@@ -20,6 +20,46 @@ tags:
   description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/companies/{id}/research-evidence/:
+    get:
+      tags: [industry_radar]
+      operationId: company_research_evidence_retrieve
+      summary: 저장된 기업 특허 후보·산업 참고 시계열 조회
+      description: 구현됨. 화면 조회 시 외부 API·AI 호출 없음. 기업명 기반 특허는 CANDIDATE로 표시하고 추천 점수에 사용하지 않는다. 수집일이 기준일보다 늦은 스냅샷과 공개일이 미래인 특허는 반환하지 않는다. 현재 개정 산업통계를 과거 공개값으로 간주하지 않는다.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 특허 표본 또는 null, 검증된 범위의 산업 시계열. 상세 계약은 docs/COMPANY_EVIDENCE.md.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, as_of, patents, statistics, score_eligible, warning]
+                properties:
+                  company_id: {type: integer}
+                  as_of: {type: string, format: date}
+                  patents:
+                    type: object
+                    nullable: true
+                    description: collected_at, data. data에 query_name, mapping_status, sample_count, patents, limitations, score_eligible=false. 특허는 출원번호·명칭·공개/출원/등록일·현재상태·초록·IPC·출원인명/식별번호·공식 안내 URL.
+                  statistics:
+                    type: array
+                    items:
+                      type: object
+                      description: collected_at, data. data에 범위·표/항목 ID·연도/값/단위/갱신일 points·최신 전년비 또는 null·비교상태·출처·한계·score_eligible=false.
+                  score_eligible: {type: boolean, enum: [false]}
+                  warning: {type: string}
+        '400':
+          description: 잘못된 날짜·미래 기준일·알 수 없는 query
+        '404':
+          description: 기업 없음
   /api/companies/{id}/revenue-structures/:
     get:
       tags: [industry_radar]
