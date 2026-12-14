@@ -4,6 +4,7 @@ import { apiRequest } from '../api'
 import { auth, accountRequest } from '../auth'
 import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import CompanyRecommendations from '../components/CompanyRecommendations.vue'
+import CompanyRevenue from '../components/CompanyRevenue.vue'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
@@ -164,6 +165,7 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
         <p class="description">재무·연구개발 차트는 실제 데이터 연결을 준비 중입니다.</p>
       </section>
 
+      <CompanyRevenue :company-id="companyId" />
       <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" />
 
         <aside class="panel rag-panel report-panel" aria-labelledby="rag-title">

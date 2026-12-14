@@ -178,6 +178,53 @@ class CaseObservation(models.Model):
         ]
 
 
+class RevenueStructure(models.Model):
+    """One explicitly reviewed accounting/classification basis for a period."""
+
+    report = models.ForeignKey('BusinessReport', on_delete=models.PROTECT)
+    period_start = models.DateField()
+    period_end = models.DateField()
+    period_kind = models.CharField(max_length=16)  # annual/quarter/half_year/ytd
+    accounting_scope = models.CharField(max_length=16)  # consolidated/separate
+    accounting_basis = models.CharField(max_length=80)
+    classification_basis = models.CharField(max_length=120)
+    coverage_status = models.CharField(max_length=16, default='partial')
+    currency = models.CharField(max_length=3)
+    unit_multiplier = models.PositiveBigIntegerField(default=1)
+    total_revenue = models.DecimalField(max_digits=28, decimal_places=6, null=True, blank=True)
+    total_evidence = models.JSONField(default=list)
+    input_hash = models.CharField(max_length=64)
+    review_status = models.CharField(default='review_required')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                    null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['report', 'period_start', 'period_end', 'period_kind',
+                    'accounting_scope', 'accounting_basis', 'classification_basis', 'currency'],
+            name='revenue_structure_basis_uq',
+        )]
+
+
+class RevenueSegment(models.Model):
+    structure = models.ForeignKey(RevenueStructure, on_delete=models.PROTECT,
+                                 related_name='segments')
+    label = models.CharField(max_length=200)
+    # Explicit reviewed mapping, never generated from similar labels automatically.
+    comparable_key = models.CharField(max_length=120, blank=True)
+    case = models.ForeignKey(BusinessCase, on_delete=models.PROTECT, null=True, blank=True)
+    revenue = models.DecimalField(max_digits=28, decimal_places=6)
+    reported_share = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    amount_precision = models.CharField(max_length=16, default='exact')
+    evidence = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['structure', 'label'],
+                                               name='revenue_segment_label_uq')]
+
+
 class DocumentChunk(models.Model):
     report = models.ForeignKey('BusinessReport', on_delete=models.PROTECT)
     parser_version = models.CharField()

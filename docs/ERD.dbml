@@ -1,4 +1,5 @@
 // INDUSTRY RADAR — 팀 시각 검토용. 아래 benchmark 회원 분석 확장은 2026-12-14 구현.
+// 2026-12-15: 매출 구조·부문 2개 모델 추가. 기존 도메인 9개 기준 설명과 구분한다.
 // 기준: ERD.md(2026-12-07). ERD.md는 설계 근거/제약조건의 원본으로 유지한다.
 // 물리명은 Django 기본 app_label_modelname 규칙으로 표시한 검토용 이름이다.
 // 미정 사항: 길이 없는 Char/URL은 varchar로 표시(무제한 길이 확정이 아님).
@@ -421,6 +422,47 @@ Ref: accounts_membercompanyprofile.company_id > companies_company.id [delete: no
 Ref: benchmark_memberanalysis.profile_id > accounts_membercompanyprofile.id [delete: no action]
 Ref: benchmark_aiusageevent.user_id > auth_user.id [delete: no action]
 
+Table industry_radar_revenuestructure {
+  id bigint [pk, increment]
+  report_id bigint [not null, ref: > industry_radar_businessreport.id]
+  period_start date [not null]
+  period_end date [not null]
+  period_kind varchar(16) [not null, note: 'annual/quarter/half_year/ytd']
+  accounting_scope varchar(16) [not null, note: 'consolidated/separate']
+  accounting_basis varchar(80) [not null]
+  classification_basis varchar(120) [not null, note: '검토된 부문 분류 버전']
+  coverage_status varchar(16) [not null, default: 'partial']
+  currency varchar(3) [not null]
+  unit_multiplier bigint [not null, default: 1]
+  total_revenue decimal(28,6) [null, note: '정확한 총액만 저장. 불명 null']
+  total_evidence jsonb [not null]
+  input_hash varchar(64) [not null]
+  review_status varchar [not null, default: 'review_required']
+  reviewed_by_id int [null, ref: > auth_user.id]
+  reviewed_at timestamptz [null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (report_id, period_start, period_end, period_kind, accounting_scope, accounting_basis, classification_basis, currency) [unique]
+  }
+}
+
+Table industry_radar_revenuesegment {
+  id bigint [pk, increment]
+  structure_id bigint [not null, ref: > industry_radar_revenuestructure.id]
+  case_id bigint [null, ref: > industry_radar_businesscase.id]
+  label varchar(200) [not null]
+  comparable_key varchar(120) [not null, note: '검토한 연도 간 부문 연결 키. 이름에서 자동 생성 금지']
+  revenue decimal(28,6) [not null]
+  reported_share decimal(9,6) [null]
+  amount_precision varchar(16) [not null, default: 'exact']
+  evidence jsonb [not null]
+
+  indexes {
+    (structure_id, label) [unique]
+  }
+}
+
 TableGroup member_analysis {
   accounts_membercompanyprofile
   benchmark_memberanalysis
@@ -437,6 +479,8 @@ TableGroup domain_models {
   industry_radar_businesscase
   industry_radar_caseobservation
   industry_radar_documentchunk
+  industry_radar_revenuestructure
+  industry_radar_revenuesegment
 }
 
 TableGroup django_auth_and_sessions {

@@ -8,6 +8,7 @@ import math
 import re
 
 from accounts.models import MemberCompanyProfile
+from industry_radar.case_drafts import planned_schedule_date
 from industry_radar.models import (
     BusinessCase, BusinessReport, CaseObservation, CompanySnapshot, SourceBlock,
 )
@@ -228,12 +229,18 @@ def compute_recommendations(profile, analysis, params):
             if not evidence:
                 excluded['invalid_case_evidence'] += 1
                 continue
-            window = date_window(observation.event_date)
+            stage = observation.stage if observation.stage in STAGES else 'unknown'
+            # Older reviewed rows may still store a planned schedule as event_date.
+            # A scheduled date never proves a later event actually happened.
+            planned_date = (observation.validation.get('planned_event_date')
+                            or observation.event_date) if stage == 'planned' else None
+            planned_date = (planned_schedule_date(planned_date['value'], observation.evidence)
+                            if date_window(planned_date) else None)
+            window = date_window(observation.event_date) if stage != 'planned' else None
             if window and window[1] <= report.period_end:
                 excluded['event_not_subsequent'] += 1
                 continue
             subsequent = 'confirmed' if window and window[0] > report.period_end else 'unknown'
-            stage = observation.stage if observation.stage in STAGES else 'unknown'
             if window and window[0] > as_of:
                 subsequent = 'unknown'
                 if stage not in ('planned', 'research', 'development', 'unknown'):
@@ -245,6 +252,7 @@ def compute_recommendations(profile, analysis, params):
             item = {
                 'observation_id': observation.pk, 'product': observation.product_label,
                 'stage': stage, 'event_date': observation.event_date if window else None,
+                'planned_event_date': planned_date,
                 'observed_year': observation.report.fiscal_year,
                 'observed_at': observation.report.filed_at.isoformat(),
                 'subsequent_event': subsequent, 'summary': observation.summary,

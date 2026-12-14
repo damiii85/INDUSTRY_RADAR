@@ -8,9 +8,17 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
 from .review_audit import audit_observation
+from .case_drafts import planned_schedule_date
 
 
 class ComparisonCommandTests(SimpleTestCase):
+    def test_establishment_date_cannot_be_reused_as_future_schedule(self):
+        quote = '2021년 2월 공식 출범하였으며 AAM 기체개발을 수행할 예정입니다.'
+        self.assertIsNone(planned_schedule_date('2021-02', [{'quote': quote}]))
+        self.assertEqual(planned_schedule_date('2024', [
+            {'quote': '2024년부터 전기차에 적용할 예정입니다.'},
+        ]), {'value': '2024', 'precision': 'year'})
+
     def test_default_plan_never_collects(self):
         output = io.StringIO()
         with patch('industry_radar.management.commands.collect_comparison_sample.call_command') as collect:

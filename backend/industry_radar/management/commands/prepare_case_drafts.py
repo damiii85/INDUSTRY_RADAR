@@ -29,6 +29,7 @@ class Command(BaseCommand):
                           f'- 주체: {escape(str(case.subject))}',
                           f'- 단계: {observation.stage}',
                           f'- 사건 시점: {escape(str(observation.event_date))}',
+                          f'- 계획 일정(실행 확인 아님): {escape(str(observation.validation.get("planned_event_date")))}',
                           f'- 관찰 사업연도: {observation.report.fiscal_year}', '',
                           '**판정:** 미검토', '', '**메모:**', ''])
             for proof in observation.evidence:

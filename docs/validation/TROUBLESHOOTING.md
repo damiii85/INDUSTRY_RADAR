@@ -279,3 +279,5 @@ ID / 날짜 / 단계:
 
 
 2026-12-14: [Recommendation implementation, data review gates and validation](../reviews/RECOMMENDATION_IMPLEMENTATION.md).
+
+2026-12-15: [추천 개선 이력·검증 수치·향후 측정 기준](RECOMMENDATION_IMPROVEMENT_LOG.md). 계획/사건 날짜 혼동, 반복 투자 사건, 사례 연결·변경 보호와 근거 인용 차단의 재현 증거 및 미측정 지표를 기록했다.

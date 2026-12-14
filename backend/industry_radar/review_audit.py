@@ -4,7 +4,46 @@ import hashlib
 
 from .analysis import validate_result
 from .ai_client import AIError
+from .case_drafts import planned_schedule_date
 from .models import CompanySnapshot, CaseObservation, SourceBlock
+
+
+def case_link_suggestions():
+    """Only identical distinctive quotes within a company/scope; still requires review."""
+    buckets, pairs = {}, {}
+    rows = CaseObservation.objects.filter(
+        case__is_active=False, case__review_status='review_required',
+        review_status='review_required',
+    ).select_related('case', 'report').order_by('report__fiscal_year', 'pk')
+    for row in rows:
+        for proof in row.evidence:
+            if not isinstance(proof, dict) or not isinstance(proof.get('quote'), str):
+                continue
+            quote = proof['quote'].strip()
+            if len(quote) < 30:
+                continue
+            block = SourceBlock.objects.filter(
+                pk=proof.get('source_block_id'), report=row.report, review_state='ready',
+            ).first()
+            if (not block or quote not in block.text
+                    or hashlib.sha256(block.text.encode()).hexdigest() != block.text_sha256):
+                continue
+            scope = row.case.subject.get('type')
+            if scope not in ('parent', 'consolidated', 'group', 'subsidiary'):
+                continue
+            key = (row.case.company_id, scope, quote)
+            for earlier in buckets.get(key, []):
+                if earlier.case_id == row.case_id or earlier.report.fiscal_year == row.report.fiscal_year:
+                    continue
+                pair = (earlier.case_id, row.case_id)
+                pairs.setdefault(pair, {
+                    'target_case_id': earlier.case_id, 'source_case_id': row.case_id,
+                    'target_title': earlier.case.title, 'source_title': row.case.title,
+                    'shared_quote': quote, 'years': [earlier.report.fiscal_year, row.report.fiscal_year],
+                    'requires_subject_identity_review': True, 'auto_linked': False,
+                })
+            buckets.setdefault(key, []).append(row)
+    return list(pairs.values())
 
 
 def audit_snapshot(snapshot):
@@ -42,6 +81,10 @@ def audit_observation(observation):
         findings.append({'code': 'subject_scope_review'})
     if observation.stage == 'planned':
         findings.append({'code': 'plan_is_not_execution'})
+        claim = (getattr(observation, 'validation', {}).get('planned_event_date')
+                 or observation.event_date)
+        if claim and not planned_schedule_date(claim.get('value'), observation.evidence):
+            findings.append({'code': 'planned_date_not_supported_by_quote'})
         if observation.event_date:
             findings.append({'code': 'planned_date_is_not_actual_event'})
     if observation.change_kind == 'business_changes':
@@ -56,6 +99,7 @@ def audit_observation(observation):
 def dataset_audit():
     return {
         'read_only': True, 'auto_approval': False,
+        'case_link_suggestions': case_link_suggestions(),
         'snapshots': [{'id': s.pk, 'receipt': s.report.rcept_no,
                        'status': s.review_status, 'findings': audit_snapshot(s)}
                       for s in CompanySnapshot.objects.select_related('report').order_by('pk')],

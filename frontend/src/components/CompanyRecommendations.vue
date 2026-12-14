@@ -148,6 +148,7 @@ onBeforeUnmount(() => { ++sequence })
         <ol>
           <li v-for="item in candidate.timeline" :key="item.observation_id">
             {{ item.observed_year }}년 공시 · {{ stages[item.stage] }} · 사건 시점: {{ item.event_date?.value || '확인 불가' }}
+            <span v-if="item.planned_event_date"> · 계획 일정: {{ item.planned_event_date.value }} (실행 확인 아님)</span>
             <p>{{ item.summary }}</p>
             <p v-if="item.subsequent_event === 'unknown'" class="note">과거 비교 시점 이후의 실제 사건인지 추가 확인이 필요합니다.</p>
             <details><summary>공시 근거</summary>

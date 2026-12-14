@@ -236,6 +236,43 @@ class RecommendationAPITests(RecommendationFixture, TestCase):
         case = self.post().data['unknown_novelty_results'][0]
         self.assertEqual(case['timeline'][0]['subsequent_event'], 'unknown')
 
+    def test_legacy_planned_schedule_does_not_confirm_actual_event(self):
+        text = '2024년 로봇 부품 양산을 시작할 예정입니다.'
+        self.block.text, self.block.text_sha256 = text, sha(text)
+        self.block.save()
+        self.observation.evidence = [{'source_block_id': self.block.pk, 'quote': text}]
+        self.observation.stage = 'planned'
+        self.observation.event_date = {'value': '2024', 'precision': 'year'}
+        self.observation.save()
+        item = self.post().data['unknown_novelty_results'][0]['timeline'][0]
+        self.assertIsNone(item['event_date'])
+        self.assertEqual(item['planned_event_date']['value'], '2024')
+        self.assertEqual(item['subsequent_event'], 'unknown')
+
+    def test_planned_schedule_metadata_is_preserved_without_inventing_production(self):
+        text = '2026년 로봇 부품 양산을 시작할 예정입니다.'
+        self.block.text, self.block.text_sha256 = text, sha(text)
+        self.block.save()
+        self.observation.evidence = [{'source_block_id': self.block.pk, 'quote': text}]
+        self.observation.stage = 'planned'
+        self.observation.event_date = None
+        self.observation.validation = {'planned_event_date': {'value': '2026', 'precision': 'year'}}
+        self.observation.save()
+        item = self.post().data['unknown_novelty_results'][0]['timeline'][0]
+        self.assertEqual(item['planned_event_date']['value'], '2026')
+        self.assertIsNone(item['event_date'])
+        self.assertEqual(item['stage'], 'planned')
+
+    def test_unrelated_establishment_date_is_not_a_planned_schedule(self):
+        self.observation.stage = 'planned'
+        self.observation.event_date = {'value': '2021-02', 'precision': 'month'}
+        self.observation.validation = {'planned_event_date': self.observation.event_date}
+        self.observation.save()
+        item = self.post().data['unknown_novelty_results'][0]['timeline'][0]
+        self.assertIsNone(item['event_date'])
+        self.assertIsNone(item['planned_event_date'])
+        self.assertEqual(item['subsequent_event'], 'unknown')
+
     def test_withdrawn_case_is_risk_not_growth_recommendation(self):
         self.observation.stage = 'withdrawn'
         self.observation.save()
