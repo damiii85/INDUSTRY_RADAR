@@ -56,15 +56,15 @@ def profile_hash(profile):
     return hashed(profile_data(profile))
 
 
-def daily_usage(user):
+def daily_usage(user, operation='company_analysis', limit=None):
     today = timezone.now().astimezone(KST).date()
     start = datetime.combine(today, time.min, tzinfo=KST)
     end = start + timedelta(days=1)
     used = AIUsageEvent.objects.filter(
-        user=user, operation='company_analysis',
+        user=user, operation=operation,
         created_at__gte=start, created_at__lt=end,
     ).count()
-    limit = max(0, settings.MEMBER_AI_ANALYSES_PER_DAY)
+    limit = max(0, settings.MEMBER_AI_ANALYSES_PER_DAY if limit is None else limit)
     return {'limit': limit, 'used': used, 'remaining': max(0, limit - used),
             'resets_at': end.isoformat(), 'timezone': 'Asia/Seoul'}
 

@@ -224,6 +224,14 @@ SAMPLE_XML = '''<DOCUMENT><DOCUMENT-NAME>사업보고서</DOCUMENT-NAME><BODY>
 
 
 class ParserSafetyTests(SimpleTestCase):
+    def test_bare_ampersand_only_fragment_is_strictly_verified_without_recovery(self):
+        content = SAMPLE_XML.replace('전기차', '전기차 E&M')
+        blocks = extract_blocks(archive_bytes(content=content))
+        self.assertEqual(blocks[0]['review_state'], 'ready')
+        self.assertIn('E&M', blocks[0]['text'])
+        self.assertEqual(blocks[0]['source_locator']['isolated_original_ampersands_escaped'], 1)
+        self.assertFalse(blocks[0]['source_locator']['parsing']['errors'])
+
     def test_business_only_and_no_duplicate_table_paragraph(self):
         blocks = extract_blocks(archive_bytes(content=SAMPLE_XML))
         self.assertEqual(len(blocks), 2)

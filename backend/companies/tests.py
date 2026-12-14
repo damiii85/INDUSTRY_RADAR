@@ -1,11 +1,14 @@
 from datetime import datetime
+import hashlib
 from zoneinfo import ZoneInfo
 from unittest.mock import patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from industry_radar.models import BusinessReport, CompanySnapshot
+from industry_radar.models import BusinessReport, CompanySnapshot, SourceBlock
+from industry_radar.parsing import PARSER_VERSION
+from industry_radar.case_drafts import prepare_case_drafts
 from .models import Company
 
 
@@ -128,3 +131,74 @@ class PublicCompanyAPITests(TestCase):
     def test_missing_company_returns_404(self):
         self.assertEqual(self.client.get('/api/companies/999999/').status_code, 404)
         self.assertEqual(self.client.get('/api/companies/999999/reports/').status_code, 404)
+
+    def source_paragraph(self, **changes):
+        text = '자동차 및 자동차 부품을 생산하고 판매하는 사업을 운영하고 있습니다. ' * 4
+        return SourceBlock.objects.create(**{
+            'report': self.report, 'parser_version': PARSER_VERSION,
+            'block_key': 'overview', 'order': 0,
+            'section_path': ['II. 사업의 내용', '1. 사업의 개요'],
+            'kind': 'paragraph', 'text': text,
+            'text_sha256': hashlib.sha256(text.encode()).hexdigest(),
+            'review_state': 'ready', **changes,
+        })
+
+    def test_verified_original_overview_can_be_read_without_publishing_ai_draft(self):
+        self.snapshot(review_status='review_required')
+        block = self.source_paragraph()
+        result = self.client.get(f'/api/companies/{self.company.pk}/reports/').data['results'][0]
+        overview = result['business_overview']
+        self.assertEqual(overview['text'], block.text)
+        self.assertEqual(overview['rcept_no'], self.report.rcept_no)
+        self.assertEqual(overview['fiscal_year'], 2024)
+        self.assertEqual(result['analysis_status'], 'review_required')
+        self.assertNotIn('private_fact', str(result))
+
+    def test_quarantined_or_hash_mismatched_overview_is_not_published(self):
+        block = self.source_paragraph(review_state='quarantined')
+        url = f'/api/companies/{self.company.pk}/reports/'
+        self.assertIsNone(self.client.get(url).data['results'][0]['business_overview'])
+        block.review_state = 'ready'
+        block.text_sha256 = '0' * 64
+        block.save()
+        self.assertIsNone(self.client.get(url).data['results'][0]['business_overview'])
+
+    def test_long_overview_keeps_exact_source_offsets_and_truncation_label(self):
+        text = '공개 사업개요 문장입니다. ' * 200
+        self.source_paragraph(text=text, text_sha256=hashlib.sha256(text.encode()).hexdigest())
+        overview = self.client.get(f'/api/companies/{self.company.pk}/reports/').data['results'][0]['business_overview']
+        self.assertTrue(overview['truncated'])
+        self.assertEqual(overview['char_end'], 2000)
+        self.assertEqual(overview['text'], text[:2000])
+
+    def test_case_drafts_are_inactive_unapproved_and_idempotent(self):
+        block = self.source_paragraph()
+        snapshot = self.snapshot(
+            review_status='review_required', facts={'new_businesses': [{
+                'value': '로봇 부품', 'stage': 'planned', 'subject': 'parent',
+                'event_date': None,
+                'evidence': [{'source_block_id': block.pk, 'quote': block.text}],
+            }]}, validation={'input': {'passages': [
+                {'source_block_id': block.pk, 'text': block.text},
+            ]}},
+        )
+        _, rows, rejected = prepare_case_drafts(snapshot.pk)
+        self.assertEqual(rejected, 0)
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0]['case'].is_active)
+        self.assertEqual(rows[0]['observation'].review_status, 'review_required')
+        self.assertIsNone(rows[0]['observation'].event_date)
+        rows[0]['case'].first_observed_fiscal_year = 2025
+        rows[0]['case'].save()
+        self.assertFalse(prepare_case_drafts(snapshot.pk)[1][0]['created'])
+        rows[0]['case'].refresh_from_db()
+        self.assertEqual(rows[0]['case'].first_observed_fiscal_year, 2024)
+
+    def test_case_draft_rejects_quote_outside_original_ai_input(self):
+        block = self.source_paragraph()
+        snapshot = self.snapshot(facts={'business_changes': [{
+            'value': '지원하지 않는 주장', 'evidence': [{'source_block_id': block.pk, 'quote': block.text}],
+        }]}, validation={'input': {'passages': []}})
+        _, rows, rejected = prepare_case_drafts(snapshot.pk)
+        self.assertEqual(rows, [])
+        self.assertEqual(rejected, 1)
