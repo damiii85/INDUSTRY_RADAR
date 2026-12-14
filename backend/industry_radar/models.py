@@ -225,6 +225,23 @@ class RevenueSegment(models.Model):
                                                name='revenue_segment_label_uq')]
 
 
+class CompanyEvidenceSnapshot(models.Model):
+    """Sanitized public-source context, isolated from approved DART/AI facts."""
+
+    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT)
+    provider = models.CharField(max_length=16)
+    scope_key = models.CharField(max_length=120)
+    payload = models.JSONField(default=dict)
+    content_hash = models.CharField(max_length=64)
+    collected_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['company', 'provider', 'scope_key', 'content_hash'],
+            name='company_evidence_content_uq',
+        )]
+
+
 class DocumentChunk(models.Model):
     report = models.ForeignKey('BusinessReport', on_delete=models.PROTECT)
     parser_version = models.CharField()

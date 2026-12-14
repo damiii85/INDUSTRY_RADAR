@@ -421,3 +421,5 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 추천 관측의 `event_date`는 계획 일정을 실제 사건일로 표시하지 않는다. planned 단계는 null이며, 제공된 인용문으로 일정이 확인된 경우 별도 `planned_event_date`를 반환한다. 계획 일정은 실제 실행·양산·매출의 증거가 아니다. [연도 연결·시점 검증](reviews/RECOMMENDATION_QUALITY_REVIEW.md).
 
 2026-12-15: `GET /api/companies/{id}/revenue-structures/` 추가. 선택 query는 `from_year`(2021), `to_year`(2025), `as_of`(오늘)이며 최대 10개년·미래 기준일 금지·승인/원문 검증·정정 유효 버전을 적용한다. 응답은 `{company_id,as_of,status,results,comparisons,warning}`. 금액·비중·증감률은 Decimal 문자열 또는 null이며 전체/부분 공개와 연결/별도·기간·분류를 보존한다. [매출 계약·외부 소스 확인 범위](DATA_SOURCE_EXTENSION.md)를 따른다. 입력 명령은 비공개 초안만 생성하며 공개 승인 API는 이번에 추가하지 않았다.
+
+2026-12-15: `GET /api/companies/{id}/research-evidence/?as_of=YYYY-MM-DD` 추가. 기본은 오늘이며 미래 날짜·미등록 query는 400. `{company_id,as_of,patents,statistics,score_eligible:false,warning}`를 반환한다. 저장된 공개 참고 자료만 조회하며 외부 API 호출은 없다. 특허는 기업명 검색 CANDIDATE이며 공개일·수집일을 검사한다. 산업 통계는 표/항목/분류/단위가 일치한 시계열을 반환하고 비교 조건 미확인 시 전년비는 null이다. [기업분석 근거 연결 계약](COMPANY_EVIDENCE.md)을 따른다.

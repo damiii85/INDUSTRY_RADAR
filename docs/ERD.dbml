@@ -463,6 +463,20 @@ Table industry_radar_revenuesegment {
   }
 }
 
+Table industry_radar_companyevidencesnapshot {
+  id bigint [pk, increment]
+  company_id bigint [not null, ref: > companies_company.id]
+  provider varchar(16) [not null, note: 'kipris/kosis']
+  scope_key varchar(120) [not null]
+  payload jsonb [not null, note: '정제된 공개 참고 정보만 저장. 키·원문 오류·불필요 개인정보 제외']
+  content_hash varchar(64) [not null]
+  collected_at timestamptz [not null]
+
+  indexes {
+    (company_id, provider, scope_key, content_hash) [unique]
+  }
+}
+
 TableGroup member_analysis {
   accounts_membercompanyprofile
   benchmark_memberanalysis
@@ -481,6 +495,7 @@ TableGroup domain_models {
   industry_radar_documentchunk
   industry_radar_revenuestructure
   industry_radar_revenuesegment
+  industry_radar_companyevidencesnapshot
 }
 
 TableGroup django_auth_and_sessions {
