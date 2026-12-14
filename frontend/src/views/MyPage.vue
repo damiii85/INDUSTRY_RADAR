@@ -1,9 +1,14 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { auth, accountRequest, updateNickname } from '../auth'
+import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 
 const nickname = ref('')
 const company = reactive({ company_name: '', industry: '', business_description: '', interests: '' })
+const savedCompany = ref(null)
+const companyDirty = computed(() => savedCompany.value
+  ? Object.keys(company).some((key) => company[key] !== savedCompany.value[key])
+  : Object.values(company).some(Boolean))
 // Match the server enum; retain choices if profile loading temporarily fails.
 const industries = ref([
   ['mobility', '자동차·모빌리티'], ['electronics', '전기·전자·반도체'],
@@ -35,11 +40,14 @@ async function applyNickname() {
 }
 
 async function loadCompany() {
+  const owner = auth.user?.id
   loading.value = true
   message.value = ''
   try {
     const data = await accountRequest('me/company')
+    if (auth.user?.id !== owner) return
     if (Array.isArray(data.industries) && data.industries.length) industries.value = data.industries
+    savedCompany.value = data.company_profile ? { ...data.company_profile } : null
     if (data.company_profile) Object.assign(company, data.company_profile)
   } catch {
     message.value = '회사 정보를 불러오지 못했습니다. 다시 시도해 주세요.'
@@ -50,18 +58,25 @@ async function loadCompany() {
 
 watch(() => auth.user?.id, (id) => {
   nickname.value = auth.user?.nickname || ''
+  savedCompany.value = null
   Object.assign(company, { company_name: '', industry: '', business_description: '', interests: '' })
   if (id) loadCompany()
 }, { immediate: true })
 
 async function save(kind) {
   if (saving.value) return
+  const owner = auth.user?.id
   saving.value = true
   message.value = ''
   errors.value = {}
   try {
     if (kind === 'nickname') await updateNickname(nickname.value)
-    else await accountRequest('me/company', { method: 'PUT', body: { ...company } })
+    else {
+      const data = await accountRequest('me/company', { method: 'PUT', body: { ...company } })
+      if (auth.user?.id !== owner) return
+      Object.assign(company, data.company_profile)
+      savedCompany.value = { ...data.company_profile }
+    }
     message.value = '저장했습니다.'
     if (kind === 'nickname') completedDialog.value.showModal()
   } catch (error) {
@@ -135,6 +150,8 @@ document.title = '마이페이지 | Industry Radar'
           </form>
         </section>
       </div>
+      <MemberAnalysisPanel v-if="auth.user" :profile-version="savedCompany" :dirty="!!companyDirty"
+        :profile-loading="loading" :profile-saving="saving" />
     </div>
     <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>
