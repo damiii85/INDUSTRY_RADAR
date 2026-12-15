@@ -1,7 +1,30 @@
 from rest_framework import serializers
+from django.utils import timezone
 
 from accounts.serializers import StrictSerializer
 from companies.models import Company
+
+
+class RagInput(StrictSerializer):
+    company_id = serializers.IntegerField(min_value=1)
+    case_id = serializers.IntegerField(min_value=1)
+    years = serializers.ListField(child=serializers.IntegerField(min_value=2021, max_value=2025),
+                                  min_length=1, max_length=3)
+    as_of = serializers.DateField(default=timezone.localdate)
+    question = serializers.CharField(min_length=2, max_length=500)
+    external_ai_consent = serializers.BooleanField()
+    previous_questions = serializers.ListField(
+        child=serializers.CharField(min_length=2, max_length=500), max_length=3,
+        required=False, default=list,
+    )
+
+    def validate(self, attrs):
+        if not attrs['external_ai_consent']:
+            raise serializers.ValidationError({'external_ai_consent': '질문과 공시 발췌의 외부 AI 전송에 동의해 주세요.'})
+        if attrs['as_of'] > timezone.localdate() or len(set(attrs['years'])) != len(attrs['years']):
+            raise serializers.ValidationError('기준일과 중복 연도를 확인해 주세요.')
+        attrs['years'] = sorted(attrs['years'])
+        return attrs
 
 
 class PostInput(StrictSerializer):
