@@ -12,6 +12,15 @@ from .case_drafts import planned_schedule_date
 
 
 class ComparisonCommandTests(SimpleTestCase):
+    def test_production_ahead_expression_preserves_schedule_not_actual_date(self):
+        proof = [{'quote': '제품을 수주 하여 2026년 양산을 앞두고 있습니다.'}]
+        self.assertEqual(planned_schedule_date('2026', proof),
+                         {'value': '2026', 'precision': 'year'})
+        self.assertIsNone(planned_schedule_date('2025', proof))
+        self.assertIsNone(planned_schedule_date('2021', [
+            {'quote': '2021년 설립된 회사는 2026년 양산을 앞두고 있습니다.'},
+        ]))
+
     def test_establishment_date_cannot_be_reused_as_future_schedule(self):
         quote = '2021년 2월 공식 출범하였으며 AAM 기체개발을 수행할 예정입니다.'
         self.assertIsNone(planned_schedule_date('2021-02', [{'quote': quote}]))

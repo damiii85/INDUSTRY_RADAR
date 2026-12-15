@@ -45,7 +45,7 @@ def planned_schedule_date(value, evidence):
             if not match:
                 continue
             tail = sentence[match.end():]
-            plan = re.search(r'예정|계획|목표', tail)
+            plan = re.search(r'예정|계획|목표|양산을?\s*앞두고', tail)
             if plan and not re.search(r'설립|출범|완료|종결|체결|\d{4}\s*년', tail[:plan.start()]):
                 return parsed
     return None

@@ -62,8 +62,10 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Paid member analysis starts only on an explicit POST, never on profile save.
+AI_DAILY_LIMITS_ENABLED = os.getenv('AI_DAILY_LIMITS_ENABLED', 'false').lower() in {'true', '1', 'yes'}
 MEMBER_AI_ANALYSES_PER_DAY = int(os.getenv('MEMBER_AI_ANALYSES_PER_DAY', '2'))
 MEMBER_AI_EXPLANATIONS_PER_DAY = int(os.getenv('MEMBER_AI_EXPLANATIONS_PER_DAY', '3'))
+MEMBER_RAG_QUESTIONS_PER_DAY = int(os.getenv('MEMBER_RAG_QUESTIONS_PER_DAY', '3'))
 
 # Keep the existing auth_user table and domain foreign keys.
 AUTH_PASSWORD_VALIDATORS = [

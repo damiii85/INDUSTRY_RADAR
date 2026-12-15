@@ -53,7 +53,7 @@ def fake_client():
     return client
 
 
-@override_settings(MEMBER_AI_ANALYSES_PER_DAY=2)
+@override_settings(AI_DAILY_LIMITS_ENABLED=True, MEMBER_AI_ANALYSES_PER_DAY=2)
 class MemberAnalysisAPITests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='member')
@@ -201,6 +201,14 @@ class MemberAnalysisAPITests(TestCase):
         self.assertEqual(response.data['error']['code'], 'ai_quota_exceeded')
         self.provider.extract.assert_not_called()
         self.assertFalse(AIUsageEvent.objects.exists())
+
+    @override_settings(AI_DAILY_LIMITS_ENABLED=False, MEMBER_AI_ANALYSES_PER_DAY=0)
+    def test_project_mode_does_not_limit_company_analysis(self):
+        status = self.client.get(self.url)
+        self.assertTrue(status.data['can_run'])
+        self.assertFalse(status.data['quota']['enabled'])
+        self.assertIsNone(status.data['quota']['remaining'])
+        self.assertEqual(self.post().status_code, 200)
 
     def test_cached_success_works_with_exhausted_quota(self):
         self.post()
