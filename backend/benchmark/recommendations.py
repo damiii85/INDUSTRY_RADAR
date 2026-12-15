@@ -15,9 +15,11 @@ from industry_radar.models import (
 from industry_radar.report_selection import selected_report_ids
 from .models import MemberAnalysis
 from .services import MemberAIError, hashed, profile_hash
+from .suitability import VERSION as SUITABILITY_VERSION, assess_suitability, priority
+from .direction_proposals import VERSION as DIRECTION_VERSION, build_direction
 
 
-ALGORITHM = 'cosine-business-product-v1'
+ALGORITHM = 'cosine-business-product-capability-v3'
 STAGES = {
     'planned', 'research', 'development', 'commercialized', 'production_supply',
     'revenue_generating', 'expanding', 'withdrawn', 'unknown',
@@ -131,12 +133,22 @@ def citations_for(observation):
                 or hashlib.sha256(block.text.encode()).hexdigest() != block.text_sha256):
             return []
         start = block.text.index(quote)
+        end = start + len(quote)
+        excerpt_start = max(0, start - 180)
+        excerpt_end = min(len(block.text), end + 180)
         citations.append({
             'source_block_id': block.pk, 'quote': quote,
             'rcept_no': observation.report.rcept_no,
             'fiscal_year': observation.report.fiscal_year,
             'section_path': block.section_path, 'source_url': observation.report.source_url,
-            'start': start, 'end': start + len(quote),
+            'start': start, 'end': end,
+            'excerpt': {
+                'before': block.text[excerpt_start:start], 'highlight': quote,
+                'after': block.text[end:excerpt_end],
+                'start': excerpt_start, 'end': excerpt_end,
+                'leading_omitted': excerpt_start > 0,
+                'trailing_omitted': excerpt_end < len(block.text),
+            },
         })
     return citations
 
@@ -283,6 +295,8 @@ def compute_recommendations(profile, analysis, params):
             ))
             latest = candidate['timeline'][-1]
             candidate['latest_stage'] = latest['stage']
+            candidate['suitability'] = assess_suitability(profile, analysis, candidate)
+            candidate['direction_proposal'] = build_direction(candidate)
             if latest['stage'] == 'withdrawn':
                 risks.append(candidate)
             else:
@@ -291,7 +305,8 @@ def compute_recommendations(profile, analysis, params):
         # ISO timestamps are normalized to UTC by Django on load.
         latest = max(row['observed_at'] for row in item['timeline'])
         from datetime import datetime
-        return (-item['_score'], -datetime.fromisoformat(latest).timestamp(), item['_case_key'])
+        return (*priority(item), -item['_score'],
+                -datetime.fromisoformat(latest).timestamp(), item['_case_key'])
 
     candidates.sort(key=candidate_order)
     risks.sort(key=candidate_order)
@@ -316,6 +331,10 @@ def compute_recommendations(profile, analysis, params):
         warnings.append({'code': 'small_sample', 'message': '비교 가능한 기업이 적습니다.'})
     if not candidates:
         warnings.append({'code': 'no_eligible_cases', 'message': '조건에 맞는 검토된 확장 사례가 없습니다.'})
+    related_count = sum(c['suitability']['level'] != 'unknown' for c in candidates)
+    if candidates and not related_count:
+        warnings.append({'code': 'suitability_unconfirmed',
+                         'message': '현재 입력과 연결할 역량 근거가 부족합니다. 아래 사례는 참고 자료이며 적합한 진출 분야로 확인되지 않았습니다.'})
     if not profile.company_id:
         warnings.append({'code': 'self_company_unlinked', 'message': '공시 기업과 자사 연결이 없어 자사 판별에 한계가 있습니다.'})
     warnings.append({'code': 'novelty_unknown', 'message': '입력에 없는 사업도 자사에 신규인지 추가 확인이 필요합니다.'})
@@ -328,11 +347,17 @@ def compute_recommendations(profile, analysis, params):
     data_key = hashed({
         'query': query, 'algorithm': ALGORITHM, 'grouping': 'exact-expansion-label-v1',
         'member_vector': analysis.feature_hash,
+        'suitability_version': SUITABILITY_VERSION, 'member_facts': analysis.facts,
+        'direction_version': DIRECTION_VERSION,
         'snapshots': signatures, 'cases': case_signatures, 'excluded': dict(excluded),
     })
     response = {
         'status': ('ready' if similar else 'no_candidates') if source_count else 'data_pending', 'query': query,
         'algorithm_version': ALGORITHM, 'data_version': data_key,
+        'suitability_version': SUITABILITY_VERSION,
+        'direction_version': DIRECTION_VERSION,
+        'suitability_summary': {'related_candidate_count': related_count,
+                                'status': 'related' if related_count else 'unconfirmed' if candidates else 'no_cases'},
         'grouping_version': 'exact-expansion-label-v1',
         'eligible_company_count': len(similar), 'similar_companies': similar[:limit],
         'results': [], 'unknown_novelty_results': candidates[:limit],

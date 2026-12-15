@@ -114,7 +114,7 @@ class RecommendationFixture:
         return client
 
 
-@override_settings(MEMBER_AI_EXPLANATIONS_PER_DAY=3)
+@override_settings(AI_DAILY_LIMITS_ENABLED=True, MEMBER_AI_EXPLANATIONS_PER_DAY=3)
 class RecommendationAPITests(RecommendationFixture, TestCase):
     def setUp(self):
         self.build_fixture()
@@ -349,6 +349,12 @@ class RecommendationAPITests(RecommendationFixture, TestCase):
         self.assertEqual(self.post().status_code, 200)
         self.assertEqual(self.post(generate_explanation=True, external_ai_consent=True).status_code, 429)
         self.provider_mock.extract.assert_not_called()
+
+    @override_settings(AI_DAILY_LIMITS_ENABLED=False, MEMBER_AI_EXPLANATIONS_PER_DAY=0)
+    def test_project_mode_does_not_limit_optional_explanation(self):
+        response = self.post(generate_explanation=True, external_ai_consent=True)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['unknown_novelty_results'][0]['explanation']['status'], 'ready')
 
     def test_data_change_during_explanation_does_not_publish_old_citations(self):
         original = self.provider_mock.extract.side_effect

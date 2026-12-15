@@ -406,7 +406,7 @@ Table benchmark_aiusageevent {
   actual_calls smallint [not null, default: 0, note: '0 이상 CHECK, 호출 시도 횟수이며 청구 확정 아님']
   events jsonb [not null, note: '단계·usage·지연, 키/공급자 오류 본문 없음']
   safe_error_code varchar(80) [not null, default: '']
-  response_cache jsonb [not null, note: '후속 RAG 재전송용, 현재 사용 안 함']
+  response_cache jsonb [not null, note: '회원별 RAG 질문의 검증된 완료 답변 재사용. 질문/범위/검색 근거/모델/프롬프트 해시로 구분']
   expires_at timestamptz [null]
   created_at timestamptz [not null]
   finished_at timestamptz [null]

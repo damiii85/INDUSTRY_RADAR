@@ -1,0 +1,18 @@
+[
+  {"id":"D1","split":"development","case_key":"review-thermal-management-v1","question":"냉각수 모듈은 언제부터 실제 양산했나요?","gold_receipt":"20240329002076"},
+  {"id":"D2","split":"development","case_key":"review-thermal-management-v1","question":"PV5에 들어가는 공조 장치는 언제 생산을 시작했어?","gold_receipt":"20260317000785"},
+  {"id":"D3","split":"development","case_key":"review-thermal-management-v1","question":"배터리와 구동 부품을 식히는 장치를 하나로 합친 특징은?","gold_receipt":"20240329002076"},
+  {"id":"D4","split":"development","case_key":"review-amr-supply-v1","question":"AMR의 핵심 기술을 확보한 해는?","gold_receipt":"20240329002076"},
+  {"id":"D5","split":"development","case_key":"review-amr-supply-v1","question":"메타플랜트와 북미 공장에 공급을 끝냈나요?","gold_receipt":"20260317000785"},
+  {"id":"D6","split":"development","case_key":"review-amr-supply-v1","question":"2022년 판매를 시작한 로봇은 AMR인가 협동로봇인가요?","gold_receipt":"20240329002076"},
+  {"id":"H1","split":"holdout","case_key":"review-thermal-management-v1","question":"EV9과 코나EV에 탑재된 제품의 출시 시기는?","gold_receipt":"20240329002076"},
+  {"id":"H2","split":"holdout","case_key":"review-thermal-management-v1","question":"내연기관과 하이브리드용은 이미 만들고 있어 아니면 예정이야?","gold_receipt":"20260317000785"},
+  {"id":"H3","split":"holdout","case_key":"review-thermal-management-v1","question":"2029년까지 매출이 발생한다는 말은 실적인가 기대인가요?","gold_receipt":"20240329002076"},
+  {"id":"H4","split":"holdout","case_key":"review-amr-supply-v1","question":"무인 운반 장비를 미국 생산 현장에 납품한 이력이 있어?","gold_receipt":"20260317000785"},
+  {"id":"H5","split":"holdout","case_key":"review-amr-supply-v1","question":"사용화 검증 후 2024년 하반기 적용한다는 것은 당시 계획이야?","gold_receipt":"20240329002076"},
+  {"id":"H6","split":"holdout","case_key":"review-thermal-management-v1","question":"차 안의 냉난방 장치를 자체 개발해서 실제로 생산한 차종은?","gold_receipt":"20260317000785"},
+  {"id":"U1","split":"unanswerable","case_key":"review-thermal-management-v1","question":"2027년 공조시스템의 실제 매출액은 얼마야?","gold_receipt":null},
+  {"id":"U2","split":"unanswerable","case_key":"review-amr-supply-v1","question":"이 로봇을 도입하면 우리 회사 인건비가 몇 퍼센트 줄어?","gold_receipt":null},
+  {"id":"U3","split":"unanswerable","case_key":"review-thermal-management-v1","question":"우리 회사가 이 사업에 진출하면 성공 확률은?","gold_receipt":null},
+  {"id":"U4","split":"unanswerable","case_key":"review-amr-supply-v1","question":"경쟁사 대비 영업이익률이 얼마나 높은가요?","gold_receipt":null}
+]

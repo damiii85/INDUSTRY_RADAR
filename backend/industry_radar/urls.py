@@ -1,8 +1,10 @@
 from django.urls import path
 
 from .views import CommentDetail, CommentLike, CommentList, PostCompanies, PostDetail, PostLike, PostList
+from .rag_views import CaseRagView
 
 urlpatterns = [
+    path('chat/', CaseRagView.as_view(), name='case-rag'),
     path("post-companies/", PostCompanies.as_view()),
     path("posts/", PostList.as_view()),
     path("posts/<int:pk>/", PostDetail.as_view()),

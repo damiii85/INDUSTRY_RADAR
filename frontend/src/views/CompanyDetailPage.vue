@@ -6,6 +6,7 @@ import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
 import CompanyResearchEvidence from '../components/CompanyResearchEvidence.vue'
+import RagChatPanel from '../components/RagChatPanel.vue'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
@@ -21,6 +22,11 @@ const memberProfile = ref(null)
 const profileLoading = ref(false)
 const profileError = ref('')
 const recommendationRefresh = ref(0)
+const chatCaseId = ref(null)
+function openCaseChat(caseId) {
+  chatCaseId.value = caseId
+  document.getElementById('rag-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 const report = computed(() => reports.value.find((item) => item.fiscal_year === year.value))
 const statusLabels = { ready: '공개 분석 준비 완료', review_required: 'AI 분석 검토 대기', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
 const filedDate = computed(() => report.value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul' }).format(new Date(report.value.filed_at)) : '')
@@ -174,13 +180,8 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 
       <CompanyRevenue :company-id="companyId" />
       <CompanyResearchEvidence :company-id="companyId" />
-      <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" />
-
-        <aside class="panel rag-panel report-panel" aria-labelledby="rag-title">
-          <h2 id="rag-title">AI RAG 분석</h2>
-          <p class="description">공시 원문을 근거로 기업의 사업 변화와 신사업 사례를 살펴보는 기능입니다.</p>
-          <p class="empty">공시 검색과 답변 기능을 준비 중이에요.</p>
-        </aside>
+      <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" @ask-case="openCaseChat" />
+      <RagChatPanel :company-id="companyId" :initial-case-id="chatCaseId" />
     </template>
 
     <section v-else class="panel" aria-labelledby="missing-title">

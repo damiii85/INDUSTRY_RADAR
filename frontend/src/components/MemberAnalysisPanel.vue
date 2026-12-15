@@ -91,7 +91,7 @@ onBeforeUnmount(() => { ++generation; ++statusSequence })
 <template>
   <section id="company-analysis" class="member-analysis" aria-labelledby="member-analysis-title" :aria-busy="running || loading">
     <h2 id="member-analysis-title">우리 회사 특징 분석</h2>
-    <p>저장한 사업 소개에서 현재 사업·제품·역량과 향후 계획을 구분합니다. 유사 기업·신사업 추천은 다음 단계에서 연결됩니다.</p>
+    <p>저장한 사업 소개에서 현재 사업·제품·역량과 향후 계획을 구분합니다. 분석을 완료하면 기업 상세에서 과거 유사 기업과 확장 사례를 비교할 수 있습니다.</p>
     <p v-if="props.dirty" class="notice" role="status">수정 중인 회사 정보가 있어요. 먼저 회사 정보를 저장해 주세요.</p>
     <p v-if="loading && !state" role="status">분석 상태를 불러오고 있습니다.</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -99,8 +99,8 @@ onBeforeUnmount(() => { ++generation; ++statusSequence })
     <template v-if="state">
       <p class="status" role="status">{{ running ? 'AI가 분석하고 있습니다. 잠시 기다려 주세요.' : labels[state.status] }}</p>
       <p v-if="state.status === 'ready_for_comparison'">현재 결과는 우리 회사의 비교용 특징이며, 다른 기업의 사례를 연결한 신사업 추천 결과는 아닙니다.</p>
-      <p v-if="state.quota">오늘 새 분석 {{ state.quota.used }} / {{ state.quota.limit }}회 사용 · 기존 결과 조회는 추가 호출하지 않습니다.</p>
-      <p v-if="state.quota && state.quota.remaining === 0">일일 한도를 사용했습니다. 한국시간 다음 날 0시 이후 다시 실행할 수 있어요.</p>
+      <p v-if="state.quota && state.quota.enabled !== false">오늘 새 분석 {{ state.quota.used }} / {{ state.quota.limit }}회 사용 · 기존 결과 조회는 추가 호출하지 않습니다.</p>
+      <p v-if="state.quota?.enabled !== false && state.quota?.remaining === 0">일일 한도를 사용했습니다. 한국시간 다음 날 0시 이후 다시 실행할 수 있어요.</p>
       <template v-if="state.status !== 'profile_required' && state.status !== 'ready_for_comparison'">
         <p>저장이나 새로고침만으로 AI가 실행되지 않습니다. 실패한 요청도 이용 횟수에 포함될 수 있습니다.</p>
         <label class="consent">

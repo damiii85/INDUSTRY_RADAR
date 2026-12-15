@@ -65,7 +65,9 @@ def daily_usage(user, operation='company_analysis', limit=None):
         created_at__gte=start, created_at__lt=end,
     ).count()
     limit = max(0, settings.MEMBER_AI_ANALYSES_PER_DAY if limit is None else limit)
-    return {'limit': limit, 'used': used, 'remaining': max(0, limit - used),
+    enabled = settings.AI_DAILY_LIMITS_ENABLED
+    return {'enabled': enabled, 'limit': limit if enabled else None, 'used': used,
+            'remaining': max(0, limit - used) if enabled else None,
             'resets_at': end.isoformat(), 'timezone': 'Asia/Seoul'}
 
 
@@ -102,7 +104,7 @@ def get_member_analysis(user, analysis=None, cache_hit=False):
             '사용자가 입력한 정보이며 검증된 공시 사실이 아닙니다.',
             '관심 분야와 계획은 현재 보유 역량에 포함하지 않습니다.',
         ],
-        'can_run': not running and quota['remaining'] > 0,
+        'can_run': not running and (not quota['enabled'] or quota['remaining'] > 0),
         'quota': quota, 'cache_hit': cache_hit,
         'error_code': analysis.error_code if analysis else '',
     }
