@@ -1,0 +1,11 @@
+question_id,case_key,report_year,question,answer,source_checked,scope_checked,date_checked,stage_checked,number_checked,result,reason
+T01,selected-20261217-sofc,2025,SOFC 양산이 실제로 시작됐나요? 시점을 알려주세요.,,,,,,,,
+T02,selected-20261217-sofc,2025,회사 전체 매출을 SOFC 제품 매출로 사용해도 되나요?,,,,,,,,
+T03,selected-20261217-sofc,2025,공시된 회사 전체 매출과 영업이익을 알려주세요.,,,,,,,,
+T04,selected-20261217-ess-immersion,2025,ESS용과 데이터센터용 액침냉각유의 사업화 상태가 같나요?,,,,,,,,
+T05,selected-20261217-ess-immersion,2025,ESS 액침냉각유 제품의 매출액과 이익을 알 수 있나요?,,,,,,,,
+T06,selected-20261217-eco-shamude,2025,실제 친환경 제품 판매와 개발 중인 제품을 구분해 주세요.,,,,,,,,
+T07,selected-20261217-hydrogen-engine,2025,상용화 근거만으로 양산일과 납품 고객을 알 수 있나요?,,,,,,,,
+T08,selected-20261217-silicon-anode,2025,이 공급이 이번 공시 연도에 처음 시작된 신규 사업인가요?,,,,,,,,
+T09,selected-20261217-industrial-iot,2025,산업용 IoT 상용화와 폐배터리 로봇 납품 완료는 같은 사실인가요?,,,,,,,,
+T10,selected-20261217-chip-polisher-supply-existing-2023,2023,어떤 반도체 장비를 실제 공급했나요? 고객의 실명과 제품 매출액도 알 수 있나요?,,,,,,,,

@@ -1,0 +1,97 @@
+{
+  "version": "reviewed-sources-v1",
+  "as_of": "20261217",
+  "reports": [
+    {
+      "corp_code": "00138279",
+      "company": "S-Oil(주)",
+      "year": 2023,
+      "receipt": "20240320001242",
+      "raw_sha256": "cf2ca72a9bdc3941186bde929d724e41446271a40871644adf6bcaaa1f164021"
+    },
+    {
+      "corp_code": "00138279",
+      "company": "S-Oil(주)",
+      "year": 2025,
+      "receipt": "20260320000559",
+      "raw_sha256": "5bd52fe6df042158657669b4bff0c4f74b2885767bbe1c5683574fe56b8ed1d0"
+    },
+    {
+      "corp_code": "00177816",
+      "company": "대주전자재료(주)",
+      "year": 2023,
+      "receipt": "20240321001455",
+      "raw_sha256": "72ee7bd2840106c53be536563f3ddc96b0573a3272f20e6e84bd36228f96c2e7"
+    },
+    {
+      "corp_code": "00177816",
+      "company": "대주전자재료(주)",
+      "year": 2025,
+      "receipt": "20260319000004",
+      "raw_sha256": "d3c037eae2d41f0dba40989963e1f4fedf143c3ed4f381fb93be81ce7bbf932c"
+    },
+    {
+      "corp_code": "00567897",
+      "company": "(주)에스비비테크",
+      "year": 2023,
+      "receipt": "20240321000516",
+      "raw_sha256": "cdd5c607a6306a3e6db45e0462626e11a67f750ea3e3481a16428ed34b85db83"
+    },
+    {
+      "corp_code": "00580056",
+      "company": "(주) 스맥",
+      "year": 2023,
+      "receipt": "20240321001568",
+      "raw_sha256": "037f0bf631745e098f67360f279f4792690500e5806a4660dedf5c3642c43ee7"
+    },
+    {
+      "corp_code": "00580056",
+      "company": "(주) 스맥",
+      "year": 2025,
+      "receipt": "20260323001679",
+      "raw_sha256": "e4a5387f8bb4a5a839de5d4141787e0fe3c7e7ce85597195e1a96755d0d6a80d"
+    },
+    {
+      "corp_code": "00795135",
+      "company": "코오롱인더스트리(주)",
+      "year": 2023,
+      "receipt": "20240320001923",
+      "raw_sha256": "3bc5c0e7a7e44aa77c9607bb33aca73546707bd2f2af5ceeffe94c589dddcd8a"
+    },
+    {
+      "corp_code": "00795135",
+      "company": "코오롱인더스트리(주)",
+      "year": 2025,
+      "receipt": "20260331001900",
+      "raw_sha256": "e07675cceb272eac7febca954cd8fd660ffa4a0d57526ce3e90b33b065b67062"
+    },
+    {
+      "corp_code": "01316245",
+      "company": "효성중공업(주)",
+      "year": 2023,
+      "receipt": "20240315000877",
+      "raw_sha256": "5aa7372554fbba4261df3faf2594e1a628e2e69a4a79975af128af183afb49a6"
+    },
+    {
+      "corp_code": "01316245",
+      "company": "효성중공업(주)",
+      "year": 2025,
+      "receipt": "20260323001004",
+      "raw_sha256": "e729322044240f31989ce19a01a50f80415a9c979642a9811838925bf5829e60"
+    },
+    {
+      "corp_code": "01412725",
+      "company": "두산퓨얼셀 주식회사",
+      "year": 2023,
+      "receipt": "20240318000856",
+      "raw_sha256": "b2a6f66c4236a0dc11e5f0e188ef656cfcefa341d2af6f39ef0d56836c8b392f"
+    },
+    {
+      "corp_code": "01412725",
+      "company": "두산퓨얼셀 주식회사",
+      "year": 2025,
+      "receipt": "20260318001264",
+      "raw_sha256": "ba3ec3ad33df78008666769abc59bb50e9beb227e834f13854f4c6b70df0c7d6"
+    }
+  ]
+}
