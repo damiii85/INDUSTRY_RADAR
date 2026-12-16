@@ -10,10 +10,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--receipt', required=True)
+        parser.add_argument('--legacy-encoding', action='store_true',
+                            help='엄격 CP949 대체 디코딩을 별도 파서 버전으로 저장. 공개 활성화 없음.')
 
     def handle(self, *args, **options):
         try:
-            blocks, created = parse_report(options['receipt'])
+            blocks, created = parse_report(options['receipt'], legacy_encoding=options['legacy_encoding'])
         except BusinessReport.DoesNotExist:
             raise CommandError('먼저 해당 접수번호의 보고서를 수집하세요.') from None
         except DartError as error:

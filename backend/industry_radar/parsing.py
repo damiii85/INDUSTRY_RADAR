@@ -14,6 +14,7 @@ from .services import DartError, validate_archive
 
 
 PARSER_VERSION = 'business-xml-v3'
+LEGACY_PARSER_VERSION = 'business-xml-v3-cp949-v1'
 
 
 def tag(element):
@@ -76,24 +77,51 @@ def parse_xml(content):
                   'literal_angle_strings_escaped': angle_repairs}
 
 
-def extract_blocks(content):
+def legacy_xml_bytes(content):
+    """Strict, reversible decoding for verified mislabeled Korean filings."""
+    try:
+        text = content.decode('utf-8-sig')
+        encoding = 'utf-8-sig'
+    except UnicodeDecodeError:
+        try:
+            text = content.decode('cp949')
+            if text.encode('cp949') != content:
+                raise ValueError
+        except (UnicodeError, ValueError):
+            raise DartError('PARSER_UNSUPPORTED_ENCODING') from None
+        encoding = 'cp949'
+    normalized = re.sub(r'(<\?xml\b[^?]*\bencoding\s*=\s*[\"\x27])[^\"\x27]+',
+                        r'\g<1>utf-8', text, count=1)
+    return normalized.encode('utf-8'), encoding, text
+
+
+def extract_blocks(content, *, legacy_encoding=False):
     validate_archive(content)
     documents = []
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         for member in archive.infolist():
             if member.is_dir() or not member.filename.lower().endswith('.xml'):
                 continue
-            tree, diagnostics = parse_xml(archive.read(member))
+            original = archive.read(member)
+            if legacy_encoding:
+                xml, encoding, original_text = legacy_xml_bytes(original)
+            else:
+                xml, encoding, original_text = original, 'utf-8-sig', None
+            tree, diagnostics = parse_xml(xml)
+            if legacy_encoding:
+                diagnostics = {**diagnostics, 'source_encoding': encoding,
+                               'encoding_method': 'strict_decode_roundtrip_no_replacement'}
             annual = any(
                 tag(element) == 'DOCUMENT-NAME' and text_of(element) == '사업보고서'
                 for element in tree.iter()
             )
             if annual:
-                documents.append((member.filename, tree, diagnostics, archive.read(member)))
+                documents.append((member.filename, tree, diagnostics, original, original_text))
     if len(documents) != 1:
         raise DartError('PARSER_ANNUAL_DOCUMENT_NOT_UNIQUE')
-    member, tree, diagnostics, original = documents[0]
-    original_text = original.decode('utf-8-sig')
+    member, tree, diagnostics, original, original_text = documents[0]
+    if original_text is None:
+        original_text = original.decode('utf-8-sig')
     lines = original_text.splitlines(keepends=True)
     offsets = [0]
     for line in lines:
@@ -171,7 +199,8 @@ def extract_blocks(content):
     return blocks
 
 
-def parse_report(receipt):
+def parse_report(receipt, *, legacy_encoding=False):
+    parser_version = LEGACY_PARSER_VERSION if legacy_encoding else PARSER_VERSION
     report = BusinessReport.objects.get(rcept_no=receipt)
     root = (settings.BASE_DIR.parent / 'data' / 'raw').resolve()
     path = (root / report.raw_path).resolve()
@@ -185,18 +214,18 @@ def parse_report(receipt):
         raise DartError('PARSER_RAW_UNREADABLE') from None
     if hashlib.sha256(content).hexdigest() != report.raw_sha256:
         raise DartError('PARSER_RAW_HASH_MISMATCH')
-    blocks = extract_blocks(content)
+    blocks = extract_blocks(content, legacy_encoding=legacy_encoding)
     with transaction.atomic():
         report = BusinessReport.objects.select_for_update().get(pk=report.pk)
         existing = list(SourceBlock.objects.filter(
-            report=report, parser_version=PARSER_VERSION,
+            report=report, parser_version=parser_version,
         ).order_by('order').values(*blocks[0].keys()))
         if existing:
             if existing != blocks:
                 raise DartError('PARSER_VERSION_CONTENT_CHANGED')
             return blocks, False
         SourceBlock.objects.bulk_create([
-            SourceBlock(report=report, parser_version=PARSER_VERSION, **block)
+            SourceBlock(report=report, parser_version=parser_version, **block)
             for block in blocks
         ])
     # Activation is a separate review step; never approve recovered XML here.
