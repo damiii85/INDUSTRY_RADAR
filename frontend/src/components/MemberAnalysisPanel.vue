@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
+import AnalysisRadarLoader from './AnalysisRadarLoader.vue'
 
 const props = defineProps({
   profileVersion: { type: Object, default: null },
@@ -97,7 +98,8 @@ onBeforeUnmount(() => { ++generation; ++statusSequence })
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="runError" role="alert">{{ runError }}</p>
     <template v-if="state">
-      <p class="status" role="status">{{ running ? 'AI가 분석하고 있습니다. 잠시 기다려 주세요.' : labels[state.status] }}</p>
+      <AnalysisRadarLoader v-if="running" />
+      <p v-else class="status" role="status">{{ labels[state.status] }}</p>
       <p v-if="state.status === 'ready_for_comparison'">현재 결과는 우리 회사의 비교용 특징이며, 다른 기업의 사례를 연결한 신사업 추천 결과는 아닙니다.</p>
       <p v-if="state.quota && state.quota.enabled !== false">오늘 새 분석 {{ state.quota.used }} / {{ state.quota.limit }}회 사용 · 기존 결과 조회는 추가 호출하지 않습니다.</p>
       <p v-if="state.quota?.enabled !== false && state.quota?.remaining === 0">일일 한도를 사용했습니다. 한국시간 다음 날 0시 이후 다시 실행할 수 있어요.</p>
