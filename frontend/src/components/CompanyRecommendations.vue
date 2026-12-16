@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
+import AnalysisRadarLoader from './AnalysisRadarLoader.vue'
 defineEmits(['ask-case'])
 
 const props = defineProps({ companyId: { type: Number, required: true }, refreshKey: Number })
@@ -139,6 +140,7 @@ onBeforeUnmount(() => { ++sequence })
       </fieldset>
       <label class="scope">공시 자료 기준일 <input v-model="asOf" type="date" :disabled="running" /></label>
       <p v-if="loading" role="status">비교 자료와 저장된 결과를 확인하고 있습니다.</p>
+      <AnalysisRadarLoader v-if="running" mode="compare" />
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="prepared">
         <dl class="counts">

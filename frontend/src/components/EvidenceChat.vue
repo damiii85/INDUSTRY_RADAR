@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
+import AnalysisRadarLoader from './AnalysisRadarLoader.vue'
 
 const props = defineProps({ candidate: { type: Object, required: true }, asOf: String, dataVersion: String })
 const years = computed(() => props.candidate.years || [...new Set([
@@ -174,7 +175,7 @@ onBeforeUnmount(() => { ++sequence })
           </template>
         </div>
       </article>
-      <div v-if="running" class="thinking" role="status">선택한 공시에서 근거를 찾고 있습니다…</div>
+      <AnalysisRadarLoader v-if="running" mode="rag" compact />
     </div>
     <template v-if="auth.user">
       <div class="composer">
