@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
-import AnalysisRadarLoader from './AnalysisRadarLoader.vue'
+import AnalysisLoading from './AnalysisLoading.vue'
+import { preloadAnalysisImages } from './analysisLoadingSteps'
 
 const props = defineProps({ candidate: { type: Object, required: true }, asOf: String, dataVersion: String })
 const years = computed(() => props.candidate.years || [...new Set([
@@ -17,6 +18,8 @@ const transcript = ref(null)
 const loadError = ref('')
 let sequence = 0
 let messageId = 0
+let controller
+onMounted(preloadAnalysisImages)
 const canSend = computed(() => auth.user && !running.value && consent.value && draft.value.trim().length >= 2 && selectedYears.value.length > 0 && selectedYears.value.length <= 3)
 const examples = computed(() => [
   `${props.candidate.expansion_business}의 실제 공급·양산 근거는 무엇인가요?`,
@@ -40,6 +43,7 @@ async function refreshQuota() {
 
 function resetConversation() {
   ++sequence
+  controller?.abort()
   messages.value = []
   draft.value = ''
   consent.value = false
@@ -49,6 +53,7 @@ function resetConversation() {
 async function send() {
   if (!canSend.value) return
   const current = ++sequence
+  controller = new AbortController()
   const question = draft.value.trim()
   const previousQuestions = messages.value.filter(message => message.role === 'user').slice(-3).map(message => message.text)
   messages.value.push({ id: ++messageId, role: 'user', text: question })
@@ -56,14 +61,14 @@ async function send() {
   running.value = true
   scrollToLatest()
   try {
-    const result = await authenticatedRequest('/api/radar/chat/', { method: 'POST', body: {
+    const result = await authenticatedRequest('/api/radar/chat/', { method: 'POST', signal: controller.signal, body: {
       company_id: props.candidate.company_id, case_id: props.candidate.case_id,
       years: [...selectedYears.value].sort(), as_of: props.asOf,
       question, previous_questions: previousQuestions, external_ai_consent: consent.value,
     } })
     if (current === sequence) messages.value.push({ id: ++messageId, role: 'assistant', result })
   } catch (failure) {
-    if (current === sequence) messages.value.push({ id: ++messageId, role: 'assistant', error: failure.message || '답변을 확인하지 못했습니다. 자동 재시도하지 않습니다.' })
+    if (current === sequence && failure.name !== 'AbortError') messages.value.push({ id: ++messageId, role: 'assistant', error: failure.message || '답변을 확인하지 못했습니다. 자동 재시도하지 않습니다.' })
   } finally {
     if (current === sequence) { running.value = false; await scrollToLatest(); refreshQuota() }
   }
@@ -127,7 +132,7 @@ watch(() => [props.candidate.case_id, props.asOf, props.dataVersion, auth.user?.
   refreshQuota()
 }, { immediate: true })
 watch(() => selectedYears.value.join(','), resetConversation)
-onBeforeUnmount(() => { ++sequence })
+onBeforeUnmount(() => { ++sequence; controller?.abort() })
 </script>
 
 <template>
@@ -175,7 +180,7 @@ onBeforeUnmount(() => { ++sequence })
           </template>
         </div>
       </article>
-      <AnalysisRadarLoader v-if="running" mode="rag" compact />
+      <AnalysisLoading v-if="running" compact message="공시에서 답의 근거를 찾고 있어요" />
     </div>
     <template v-if="auth.user">
       <div class="composer">

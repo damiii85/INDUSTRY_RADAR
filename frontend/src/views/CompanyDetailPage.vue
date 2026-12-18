@@ -7,6 +7,7 @@ import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
 import CompanyResearchEvidence from '../components/CompanyResearchEvidence.vue'
 import RagChatPanel from '../components/RagChatPanel.vue'
+import { reportParagraphs } from '../utils/reportParagraphs'
 
 const props = defineProps({
   companyId: { type: Number, required: true },
@@ -28,6 +29,7 @@ function openCaseChat(caseId) {
   document.getElementById('rag-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 const report = computed(() => reports.value.find((item) => item.fiscal_year === year.value))
+const overviewParagraphs = computed(() => reportParagraphs(report.value?.business_overview?.text))
 const statusLabels = { ready: '공개 분석 준비 완료', review_required: 'AI 분석 검토 대기', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
 const filedDate = computed(() => report.value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul' }).format(new Date(report.value.filed_at)) : '')
 const homepage = computed(() => {
@@ -131,39 +133,22 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
         </label>
       </section>
 
-      <nav class="evidence-navigation" aria-label="분석 근거 바로가기">
-        <a href="#revenue-heading">① 과거·현재 매출 구조</a>
-        <a href="#research-title">② 특허·산업 근거</a>
-        <a href="#recommendation-title">③ 우리 회사와 비교</a>
-      </nav>
-
       <section class="panel report-panel" aria-labelledby="overview-title">
         <h2 id="overview-title">사업 개요</h2>
         <template v-if="report?.business_overview">
-          <p class="description">{{ report.fiscal_year }}년 사업보고서의 원문 발췌입니다. AI 추천이나 기업 전체 요약이 아닙니다.</p>
-          <p class="description">{{ report.business_overview.section_path.join(' → ') }}</p>
-          <p class="business-overview">{{ report.business_overview.text }}</p>
+          <p class="overview-source">{{ report.fiscal_year }}년 사업보고서 · 원문 발췌</p>
+          <p class="description">원문을 문장별로 나눠 표시했습니다. 소제목은 읽기를 돕는 안내입니다.</p>
+          <p class="overview-path">{{ report.business_overview.section_path.join(' → ') }}</p>
+          <div class="overview-sections">
+            <section v-for="(paragraph, index) in overviewParagraphs" :key="index" class="overview-section">
+              <h3><span>{{ String(index + 1).padStart(2, '0') }}</span>{{ paragraph.heading }}</h3>
+              <p class="business-overview">{{ paragraph.text }}</p>
+            </section>
+          </div>
           <p v-if="report.business_overview.truncated" class="description">긴 문단의 앞부분을 표시했습니다.</p>
           <a :href="report.business_overview.source_url" target="_blank" rel="noopener noreferrer">출처: {{ report.fiscal_year }}년 사업보고서</a>
         </template>
         <p v-else class="description">선택한 연도에 표시할 수 있는 원문 사업개요가 아직 준비되지 않았습니다.</p>
-      </section>
-
-      <section class="panel report-panel" aria-labelledby="member-context-title">
-        <h2 id="member-context-title">우리 회사 기준으로 조사하기</h2>
-        <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
-        <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
-        <p v-else-if="profileLoading" role="status">저장한 회사 정보를 불러오고 있습니다.</p>
-        <p v-else-if="profileError" role="alert">{{ profileError }} <button @click="loadMemberProfile">다시 확인</button></p>
-        <template v-else-if="memberProfile">
-          <h3>{{ memberProfile.company_name }}</h3>
-          <p>{{ memberProfile.business_description }}</p>
-          <p class="description">관심 분야: {{ memberProfile.interests || '미입력' }}</p>
-          <details><summary>회사 정보를 수정하려면</summary><a href="/mypage">마이페이지 회사 설정</a></details>
-          <MemberAnalysisPanel :profile-version="memberProfile" :profile-loading="profileLoading" @updated="recommendationRefresh++" />
-        </template>
-        <p v-else>맞춤 분석에 사용할 회사 정보가 없습니다. <a href="/mypage">회사 정보 입력하기</a></p>
-        <p class="description">회사 특징 정리 후 아래에서 과거 기업과 확장 사례를 비교할 수 있습니다.</p>
       </section>
 
       <section class="panel report-panel" aria-labelledby="report-title">
@@ -178,10 +163,37 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
         <p class="description">재무·연구개발 차트는 실제 데이터 연결을 준비 중입니다.</p>
       </section>
 
-      <CompanyRevenue :company-id="companyId" />
+      <nav class="evidence-navigation" aria-label="기업 분석 순서와 구역 바로가기">
+        <a href="#revenue-heading"><span class="nav-number">01</span><span><strong>매출 구조</strong><small>확인된 사업별 실적</small></span></a>
+        <a href="#research-title"><span class="nav-number">02</span><span><strong>특허·산업 근거</strong><small>기술 후보와 시장 흐름</small></span></a>
+        <a href="#comparison-section-title"><span class="nav-number">03</span><span><strong>우리 회사와 비교</strong><small>특징 분석부터 근거 질문까지</small></span></a>
+      </nav>
+
+      <CompanyRevenue :company-id="companyId" :report-url="report?.source_url || ''" :report-year="report?.fiscal_year" />
       <CompanyResearchEvidence :company-id="companyId" />
-      <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" @ask-case="openCaseChat" />
-      <RagChatPanel :company-id="companyId" :initial-case-id="chatCaseId" />
+      <section class="comparison-section" aria-labelledby="comparison-section-title">
+        <header class="comparison-heading">
+          <span class="section-number">03</span>
+          <div><h2 id="comparison-section-title">우리 회사와 비교</h2><p>우리 회사의 특징을 정리하고, 과거 기업의 확장 사례와 근거를 살펴보세요.</p></div>
+        </header>
+        <section class="panel member-context" aria-labelledby="member-context-title">
+          <h3 id="member-context-title">비교 기준이 되는 우리 회사</h3>
+          <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
+          <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
+          <p v-else-if="profileLoading" role="status">저장한 회사 정보를 불러오고 있습니다.</p>
+          <p v-else-if="profileError" role="alert">{{ profileError }} <button @click="loadMemberProfile">다시 확인</button></p>
+          <template v-else-if="memberProfile">
+            <h4>{{ memberProfile.company_name }}</h4>
+            <p>{{ memberProfile.business_description }}</p>
+            <p class="description">관심 분야: {{ memberProfile.interests || '미입력' }}</p>
+            <a href="/mypage">회사 정보 수정하기</a>
+            <MemberAnalysisPanel :profile-version="memberProfile" :profile-loading="profileLoading" @updated="recommendationRefresh++" />
+          </template>
+          <p v-else>맞춤 분석에 사용할 회사 정보가 없습니다. <a href="/mypage">회사 정보 입력하기</a></p>
+        </section>
+        <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" @ask-case="openCaseChat" />
+        <RagChatPanel :company-id="companyId" :initial-case-id="chatCaseId" />
+      </section>
     </template>
 
     <section v-else class="panel" aria-labelledby="missing-title">
@@ -192,11 +204,28 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 </template>
 
 <style scoped>
-.evidence-navigation { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
-.evidence-navigation a { padding: 10px 14px; border: 1px solid #cad7eb; border-radius: 10px; background: white; color: #254d85; text-decoration: none; }
+.evidence-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 36px 0 24px; }
+.evidence-navigation a { display: flex; align-items: center; gap: 12px; min-height: 78px; box-sizing: border-box; padding: 16px; border: 1px solid #dce5f0; border-radius: 12px; background: white; color: #254d85; text-decoration: none; }
+.evidence-navigation a:hover { border-color: #9fb9df; background: #f8fbff; }
+.evidence-navigation strong { display: block; font-size: 14px; }
+.evidence-navigation small { display: block; margin-top: 5px; color: #6b7e96; font-size: 12px; line-height: 1.5; }
+.nav-number, .section-number { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: #edf3fb; color: #446b9c; font-size: 13px; font-weight: 700; }
+.comparison-section { margin-top: 40px; padding-top: 28px; border-top: 1px solid #dbe4ef; }
+.comparison-heading { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 20px; }
+.comparison-heading h2 { font-size: 24px; letter-spacing: -.04em; }
+.comparison-heading p { margin: 8px 0 0; color: #64748b; font-size: 14px; line-height: 1.7; }
+.member-context h3 { margin-top: 0; font-size: 18px; }
+.member-context h4 { margin-bottom: 0; font-size: 16px; }
 :deep(h2[id]) { scroll-margin-top: calc(var(--header-height, 64px) + 16px); }
 .report-panel { margin-top: 20px; }
 .business-overview { line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.overview-source { margin: 14px 0 6px; color: #315d91; font-size: 13px; font-weight: 600; }
+.overview-path { margin: 18px 0; padding-block: 10px; border-bottom: 1px solid #edf1f6; color: #64748b; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.overview-sections { display: grid; gap: 22px; max-width: 960px; }
+.overview-section + .overview-section { padding-top: 22px; border-top: 1px solid #edf1f6; }
+.overview-section h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; line-height: 1.6; }
+.overview-section h3 span { color: #6984a4; font-size: 12px; font-variant-numeric: tabular-nums; }
+.overview-section .business-overview { margin: 10px 0 0; }
 dd { overflow-wrap: anywhere; }
 .detail-page {
   width: min(1280px, calc(100% - 2 * clamp(16px, 5.55vw, 80px)));
@@ -371,6 +400,9 @@ button[aria-pressed='true'] {
 }
 
 @media (max-width: 760px) {
+  .evidence-navigation { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .evidence-navigation a { min-height: 64px; padding: 12px 14px; }
+  .evidence-navigation small { margin-top: 3px; }
   .analysis-layout {
     grid-template-columns: minmax(0, 1fr);
   }
