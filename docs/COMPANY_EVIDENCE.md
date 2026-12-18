@@ -16,7 +16,20 @@
 
 응답은 `{company_id,as_of,patents,statistics,score_eligible:false,warning}`다. patents는 `{collected_at,data}` 또는 null, statistics는 같은 외피의 배열이다. 표본이 없으면 비어 있는 상태로 표시하며 다른 회사 자료를 대신 넣지 않는다. 화면 새로고침은 저장 데이터 GET만 실행한다.
 
-## 실제 확보한 자료
+## 2026-12-18 추가 연결
+
+삼성전자·SK하이닉스에 기업별 특허 후보 3개와 전자 제조업(C26)·반도체 제조업(C261)의
+전국 생산지수 2019–2025년 각 7개 값을 추가했다. 실제 KOSIS 응답의 지역·산업 코드와 명칭을
+먼저 확인했으며 로봇부품 통계를 이 두 기업에 대신 붙이지 않았다.
+새 scope는 `electronics_manufacturing`, `semiconductor_manufacturing`이다.
+기존 공개 GET 응답 구조·기준일 검증·추천 점수 미반영 원칙은 유지한다.
+
+`collect_company_evidence`의 `--statistics-scopes`로 검토한 지표만 지정할 수 있고,
+`--only-patents`로 관련 없는 산업 통계를 함께 조회하지 않을 수 있다. 기존 기본 수집 범위는 유지한다.
+이번 특허도 모두 CANDIDATE이며 기업 전체 기술·특허 수나 양산·매출의 증거가 아니다.
+자세한 출처·매출 검토·재현은 [삼성전자 근거 확장 기록](reviews/SAMSUNG_EVIDENCE_2026_12_18.md)을 참고한다.
+
+## 실제 확보한 자료 (최초 구현 이력)
 
 | 자료 | 결과 |
 |---|---|

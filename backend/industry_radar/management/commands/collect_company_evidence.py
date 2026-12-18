@@ -14,7 +14,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--corp-codes', nargs='+', required=True)
         parser.add_argument('--patent-limit', type=int, default=2, choices=[1, 2, 3])
-        parser.add_argument('--only-statistics', action='store_true', help='특허를 다시 조회하지 않습니다.')
+        providers = parser.add_mutually_exclusive_group()
+        providers.add_argument('--only-statistics', action='store_true', help='특허를 다시 조회하지 않습니다.')
+        providers.add_argument('--only-patents', action='store_true', help='산업 통계를 조회하지 않습니다.')
+        parser.add_argument('--statistics-scopes', nargs='+', choices=list(STAT_SCOPES),
+                            default=['national_manufacturing', 'robot_parts_software'],
+                            help='기업과 관련성을 확인한 산업 통계만 지정합니다.')
 
     def handle(self, *args, **options):
         codes = options['corp_codes']
@@ -26,7 +31,8 @@ class Command(BaseCommand):
         results, errors = [], []
         # Global context queried once, then attached explicitly as reference data.
         statistics = {}
-        for scope in STAT_SCOPES:
+        scopes = [] if options['only_patents'] else list(dict.fromkeys(options['statistics_scopes']))
+        for scope in scopes:
             try:
                 statistics[scope] = collect_statistic(scope)
             except ExternalDataError as error:

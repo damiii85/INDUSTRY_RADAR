@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
+from io import StringIO
+from django.core.management import call_command
 
 from django.test import SimpleTestCase, TestCase
 from lxml import etree
@@ -93,6 +95,23 @@ class ExternalClientTests(SimpleTestCase):
             with self.assertRaisesMessage(ExternalDataError, error):
                 collect_statistic('national_manufacturing')
 
+    @patch('industry_radar.external_evidence.get_body')
+    def test_electronics_and_semiconductor_series_require_their_own_classification(self, request):
+        import json
+        for scope, code in [('electronics_manufacturing', 'C26'), ('semiconductor_manufacturing', 'C261')]:
+            rows = self.stat_rows()
+            for row in rows:
+                row['C2'] = code
+            request.return_value = json.dumps(rows).encode()
+            result = collect_statistic(scope)
+            self.assertEqual(result['latest_yoy_percent'], '10.00')
+            self.assertEqual(result['scope'], scope)
+            self.assertEqual(request.call_args.args[1]['objL2'], code)
+            rows[0]['C2'] = 'C'
+            request.return_value = json.dumps(rows).encode()
+            with self.assertRaisesMessage(ExternalDataError, 'KOSIS_SERIES_SCOPE_MISMATCH'):
+                collect_statistic(scope)
+
 
 class CompanyEvidenceAPITests(TestCase):
     def setUp(self):
@@ -133,3 +152,30 @@ class CompanyEvidenceAPITests(TestCase):
         save_snapshot(self.company, 'kosis', 'national_manufacturing', {'scope': 'national_manufacturing'})
         rows = self.client.get(self.url).data['statistics']
         self.assertEqual([row['data']['scope'] for row in rows], ['national_manufacturing'])
+
+    def test_new_industry_scopes_only_appear_for_the_company_they_were_collected_for(self):
+        for scope in ('electronics_manufacturing', 'semiconductor_manufacturing'):
+            save_snapshot(self.company, 'kosis', scope, {'scope': scope})
+        rows = self.client.get(self.url).data['statistics']
+        self.assertEqual([row['data']['scope'] for row in rows], ['electronics_manufacturing', 'semiconductor_manufacturing'])
+        other = Company.objects.create(corp_code='99999999', name='다른기업')
+        self.assertEqual(self.client.get(f'/api/companies/{other.pk}/research-evidence/').data['statistics'], [])
+
+    @patch('industry_radar.management.commands.collect_company_evidence.collect_patents')
+    @patch('industry_radar.management.commands.collect_company_evidence.collect_statistic')
+    def test_collection_command_only_collects_explicit_statistic_scope(self, statistic, patent):
+        statistic.return_value = {'scope': 'semiconductor_manufacturing', 'points': []}
+        call_command('collect_company_evidence', corp_codes=[self.company.corp_code],
+                     only_statistics=True, statistics_scopes=['semiconductor_manufacturing'], stdout=StringIO())
+        statistic.assert_called_once_with('semiconductor_manufacturing')
+        patent.assert_not_called()
+        self.assertEqual(list(CompanyEvidenceSnapshot.objects.values_list('scope_key', flat=True)), ['semiconductor_manufacturing'])
+
+    @patch('industry_radar.management.commands.collect_company_evidence.collect_patents')
+    @patch('industry_radar.management.commands.collect_company_evidence.collect_statistic')
+    def test_patent_only_command_does_not_attach_unrelated_industrial_statistics(self, statistic, patent):
+        patent.return_value = {'patents': [], 'sample_count': 0}
+        call_command('collect_company_evidence', corp_codes=[self.company.corp_code],
+                     only_patents=True, stdout=StringIO())
+        statistic.assert_not_called()
+        patent.assert_called_once_with(self.company, 2)

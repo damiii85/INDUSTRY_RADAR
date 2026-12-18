@@ -57,7 +57,8 @@ class CompanyEvidenceView(APIView):
         query.is_valid(raise_exception=True)
         as_of = query.validated_data['as_of']
         patents = latest_evidence(company, 'kipris', 'company-name-sample', as_of)
-        statistics = [row for scope in ('national_manufacturing', 'robot_parts_software')
+        statistics = [row for scope in ('national_manufacturing', 'electronics_manufacturing',
+                                       'semiconductor_manufacturing', 'robot_parts_software')
                       if (row := latest_evidence(company, 'kosis', scope, as_of))]
         return Response({'company_id': pk, 'as_of': as_of.isoformat(),
                          'patents': patents, 'statistics': statistics,
