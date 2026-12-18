@@ -38,9 +38,9 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
       </a>
 
       <nav class="account-links" aria-label="주 메뉴">
+        <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
+        <a href="/insights" :aria-current="communitySection ? 'location' : undefined">커뮤니티</a>
         <template v-if="isAuthenticated">
-          <a href="/companies" :aria-current="companySearch ? 'page' : companySection ? 'location' : undefined">기업 검색</a>
-          <a href="/insights" :aria-current="communitySection ? 'location' : undefined">커뮤니티</a>
           <a href="/mypage" :aria-current="myPage ? 'page' : undefined">마이페이지</a>
           <button type="button" :disabled="pending" @click="signOut">{{ pending ? '처리 중…' : '로그아웃' }}</button>
         </template>

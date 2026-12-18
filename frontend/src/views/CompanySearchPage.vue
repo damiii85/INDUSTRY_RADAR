@@ -1,12 +1,15 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiRequest } from '../api'
+import { exploreTopics } from '../data/exploreTopics'
 
 const initial = new URLSearchParams(window.location.search)
 const search = ref(initial.get('q') || '')
 const submittedQuery = ref(search.value.trim())
 const industry = ref(initial.get('industry') || '')
 const year = ref(initial.get('year') || '')
+const browsing = ref(initial.get('browse') === 'all' || !!industry.value || !!year.value)
+const hasSearch = computed(() => !!submittedQuery.value || browsing.value)
 const industries = ref([])
 const years = ref([])
 const companies = ref([])
@@ -19,14 +22,17 @@ let controller = null
 let sequence = 0
 
 async function loadCompanies(nextPage = 1) {
-  if (!submittedQuery.value) return
+  if (!hasSearch.value) return
   controller?.abort()
   controller = new AbortController()
   const current = ++sequence
-  const params = new URLSearchParams({ q: submittedQuery.value, page: nextPage, page_size: 20 })
+  const params = new URLSearchParams({ page: nextPage, page_size: 20 })
+  if (submittedQuery.value) params.set('q', submittedQuery.value)
   if (industry.value) params.set('industry', industry.value)
   if (year.value) params.set('year', year.value)
-  window.history.replaceState(null, '', `/companies?${params}`)
+  const locationParams = new URLSearchParams(params)
+  if (!submittedQuery.value) locationParams.set('browse', 'all')
+  window.history.replaceState(null, '', `/companies?${locationParams}`)
   loading.value = true
   error.value = ''
   try {
@@ -55,7 +61,24 @@ function clearResults() {
   ++sequence
   controller?.abort()
   submittedQuery.value = ''
+  browsing.value = false
+  companies.value = []
+  total.value = 0
+  error.value = ''
+  industry.value = ''
+  year.value = ''
   loading.value = false
+  window.history.replaceState(null, '', '/companies')
+}
+
+function browseCompanies() {
+  browsing.value = true
+  loadCompanies()
+}
+
+function exploreCompany(query) {
+  search.value = query
+  submitSearch()
 }
 
 function submitSearch() {
@@ -94,16 +117,28 @@ onBeforeUnmount(() => controller?.abort())
         </form>
         <details class="search-guide">
           <summary aria-controls="search-guide-description">검색 가이드</summary>
+          <p id="search-guide-description" class="search-guide-description">기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
         </details>
-        <p id="search-guide-description" class="search-guide-description">기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
+        <p class="public-guide">공개 기업 정보와 사업보고서는 로그인 없이 볼 수 있어요.</p>
       </div>
     </section>
 
-    <section v-if="submittedQuery" class="results content-width" aria-labelledby="results-title">
+    <section v-if="!hasSearch" class="explore content-width" aria-labelledby="explore-title">
+      <div class="explore-heading"><div><p class="explore-eyebrow">어디서 시작할지 고민된다면</p><h2 id="explore-title">산업별로 기업을 둘러보세요</h2><p>관심 있는 분야의 기업을 골라 공시를 살펴보세요. 분야별 탐색 예시이며, 시장 순위나 AI 추천 결과는 아닙니다.</p></div><button type="button" class="browse-all" @click="browseCompanies">수집된 전체 기업 보기 <span aria-hidden="true">→</span></button></div>
+      <div class="topic-grid">
+        <article v-for="(topic, index) in exploreTopics" :key="topic.title" class="topic-card">
+          <span class="topic-number">{{ String(index + 1).padStart(2, '0') }}</span><h3>{{ topic.title }}</h3><p>{{ topic.description }}</p>
+          <div class="topic-companies"><button v-for="company in topic.companies" :key="company.query" type="button" @click="exploreCompany(company.query)">{{ company.label }} <span aria-hidden="true">↗</span></button></div>
+        </article>
+      </div>
+    </section>
+
+    <section v-if="hasSearch" class="results content-width" aria-labelledby="results-title">
       <div class="results-heading">
         <div>
-          <h2 id="results-title">검색 결과 <span role="status">({{ total }}건)</span></h2>
+          <h2 id="results-title">{{ submittedQuery ? '검색 결과' : '수집된 기업' }} <span role="status">({{ total }}건)</span></h2>
           <p class="sample-label">저장된 공시 데이터 기준 · 검토 대기와 공개 가능한 분석을 구분합니다.</p>
+          <button type="button" class="back-to-topics" @click="search = ''; clearResults()">산업별 탐색으로 돌아가기</button>
         </div>
         <div class="result-filters">
           <select v-model="industry" aria-label="산업 분류">
@@ -300,9 +335,24 @@ button:disabled {
   text-align: right;
 }
 
-.search-guide:not([open]) + .search-guide-description {
-  visibility: hidden;
-}
+.public-guide { margin: 16px 0 0; color: #40577a; font-size: 13px; line-height: 1.7; }
+.explore { padding-block: 12px 72px; }
+.explore-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 26px; }
+.explore-heading p { max-width: 680px; margin: 10px 0 0; color: #60718a; font-size: 14px; line-height: 1.8; word-break: keep-all; }
+.explore-heading .explore-eyebrow { margin: 0 0 10px; color: #3d6da5; font-size: 12px; font-weight: 700; }
+.browse-all, .back-to-topics { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e1ef; border-radius: 7px; background: #fff; color: #315d91; font: inherit; font-size: 13px; cursor: pointer; }
+.back-to-topics { margin-top: 12px; }
+.topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.topic-card { display: flex; flex-direction: column; padding: 24px; min-width: 0; border: 1px solid #e0e8f2; border-radius: 12px; background: #f8faff; }
+.topic-number { color: #7290b5; font-size: 12px; font-weight: 700; }
+.topic-card h3 { margin: 14px 0 0; font-size: 20px; line-height: 1.5; }
+.topic-card p { margin: 12px 0 20px; color: #60718a; font-size: 13px; line-height: 1.8; word-break: keep-all; }
+.topic-companies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.topic-companies button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #dce6f2; border-radius: 6px; background: #fff; color: #315d91; font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.topic-companies button:hover, .browse-all:hover, .back-to-topics:hover { border-color: #89acd5; background: #eef5ff; }
+.topic-companies button:focus-visible, .browse-all:focus-visible, .back-to-topics:focus-visible { outline: 2px solid #315d91; outline-offset: 3px; }
+@media (max-width: 900px) { .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .topic-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .topic-card { padding: 20px; } }
 
 .results-heading,
 .result-filters {
