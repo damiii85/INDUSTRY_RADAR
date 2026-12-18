@@ -1,7 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
-import AnalysisRadarLoader from './AnalysisRadarLoader.vue'
+import AnalysisLoading from './AnalysisLoading.vue'
+import { preloadAnalysisImages } from './analysisLoadingSteps'
+import { createMinimumDisplay } from '../utils/minimumDisplay'
 defineEmits(['ask-case'])
 
 const props = defineProps({ companyId: { type: Number, required: true }, refreshKey: Number })
@@ -9,6 +11,7 @@ const prepared = ref(null)
 const result = ref(null)
 const loading = ref(false)
 const running = ref(false)
+const display = createMinimumDisplay()
 const error = ref('')
 const scope = ref('all')
 const explain = ref(false)
@@ -42,6 +45,8 @@ const blockedReason = computed(() => {
   return ''
 })
 let sequence = 0
+let controller
+onMounted(preloadAnalysisImages)
 
 function query() {
   const params = new URLSearchParams()
@@ -53,6 +58,10 @@ function query() {
 
 async function prepare() {
   const current = ++sequence
+  controller?.abort()
+  controller = new AbortController()
+  const signal = controller.signal
+  display.cancel()
   prepared.value = null
   result.value = null
   running.value = false
@@ -62,14 +71,14 @@ async function prepare() {
   if (!candidateYears.value.length) { error.value = '비교할 과거 연도를 하나 이상 선택해 주세요.'; loading.value = false; return }
   loading.value = true
   try {
-    const data = await authenticatedRequest(`${path}${query()}`)
+    const data = await authenticatedRequest(`${path}${query()}`, { signal })
     if (current === sequence) {
       prepared.value = data
       result.value = data.result
       if (!asOf.value && data.scope?.as_of) asOf.value = data.scope.as_of
     }
   } catch (failure) {
-    if (current === sequence) error.value = Object.values(failure.fields || {}).flat().join(' ') || failure.message
+    if (current === sequence && failure.name !== 'AbortError') error.value = Object.values(failure.fields || {}).flat().join(' ') || failure.message
   } finally {
     if (current === sequence) loading.value = false
   }
@@ -79,41 +88,54 @@ async function compare() {
   if (!canCompare.value || running.value || loading.value) return
   const current = sequence
   const member = prepared.value.member
+  controller?.abort()
+  controller = new AbortController()
+  const signal = controller.signal
+  display.start()
   running.value = true
+  result.value = null
   error.value = ''
   try {
-    const data = await authenticatedRequest(path, { method: 'POST', body: {
+    const data = await authenticatedRequest(path, { method: 'POST', signal, body: {
       analysis_id: member.analysis_id, expected_profile_hash: member.profile_hash,
       candidate_years: [...candidateYears.value].sort(), ...(asOf.value ? { as_of: asOf.value } : {}),
       ...(scope.value === 'company' ? { company_id: props.companyId } : {}),
       generate_explanation: explain.value, external_ai_consent: explain.value,
     } })
     if (current === sequence) {
-      result.value = data
       // Refresh counters without generating another explanation.
-      const status = await authenticatedRequest(`${path}${query()}`)
-      if (current === sequence) prepared.value = status
+      const status = await authenticatedRequest(`${path}${query()}`, { signal })
+      if (current !== sequence) return
+      const shown = await display.finish()
+      if (shown && current === sequence) {
+        result.value = data
+        prepared.value = status
+      }
     }
   } catch (failure) {
-    if (current === sequence) {
-      const message = failure.message
-      await prepare()
+    if (current === sequence && failure.name !== 'AbortError') {
+      const message = failure.message || 'AI 추천 결과를 불러오지 못했어요.'
+      const refresh = prepare()
       error.value = message
+      await refresh
     }
   } finally {
-    if (current === sequence) running.value = false
+    if (current === sequence) {
+      display.cancel()
+      running.value = false
+    }
   }
 }
 
 watch([() => auth.user?.id, () => props.companyId, () => props.refreshKey, scope, asOf,
   () => candidateYears.value.join(',')], prepare, { immediate: true })
 watch(canExplain, (allowed) => { if (!allowed) explain.value = false })
-onBeforeUnmount(() => { ++sequence })
+onBeforeUnmount(() => { ++sequence; controller?.abort(); display.cancel() })
 </script>
 
 <template>
   <section class="recommendations" aria-labelledby="recommendation-title" :aria-busy="loading || running">
-    <h2 id="recommendation-title">과거 유사 기업과 신사업 검토 사례</h2>
+    <h2 id="recommendation-title">우리 회사를 위한 AI 추천</h2>
     <p>우리 회사의 현재 사업과 다른 기업의 과거를 비교하고, 그 이후 공시에 등장한 확장 사례를 연결합니다.</p>
     <p class="note">기본은 전체 비교 기업에서 찾는 맞춤 추천입니다. 현재 보고 있는 기업의 공시 승인 상태와 별도로 비교합니다.</p>
     <div v-if="result" class="result-summary" aria-label="추천 결과 요약">
@@ -140,7 +162,7 @@ onBeforeUnmount(() => { ++sequence })
       </fieldset>
       <label class="scope">공시 자료 기준일 <input v-model="asOf" type="date" :disabled="running" /></label>
       <p v-if="loading" role="status">비교 자료와 저장된 결과를 확인하고 있습니다.</p>
-      <AnalysisRadarLoader v-if="running" mode="compare" />
+      <AnalysisLoading v-if="running" />
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="prepared">
         <dl class="counts">
@@ -157,7 +179,7 @@ onBeforeUnmount(() => { ++sequence })
           <button v-if="scope === 'company' && prepared.member?.status === 'ready_for_comparison' && !prepared.eligible_company_count"
             type="button" class="secondary" :disabled="loading || running" @click="scope = 'all'">전체 비교 기업으로 전환</button>
           <a v-if="prepared.member?.status === 'profile_required'" href="/mypage">우리 회사 정보 입력하기</a>
-          <a v-else-if="prepared.member?.status !== 'ready_for_comparison'" href="#company-analysis">우리 회사 특징 분석으로 이동</a>
+          <a v-else-if="prepared.member?.status !== 'ready_for_comparison'" href="#company-analysis">AI 추천을 위한 회사 분석으로 이동</a>
         </div>
         <p v-else-if="prepared.status === 'stale'">자료 또는 승인 상태가 바뀌었습니다. 다시 비교해 주세요.</p>
         <label class="consent"><input v-model="explain" type="checkbox" :disabled="loading || running || !canExplain" />
@@ -165,7 +187,7 @@ onBeforeUnmount(() => { ++sequence })
         </label>
         <p class="note">위 체크는 AI 설명 추가에만 필요합니다. 체크하지 않아도 아래 버튼으로 유사도와 추천 사례를 분석할 수 있습니다. 같은 조건의 완료 결과는 재사용합니다.</p>
         <p v-if="canCompare && prepared.explanation_quota.enabled !== false && !prepared.explanation_quota.remaining" class="note">오늘 AI 설명 한도를 사용했습니다. 체크 없이 기본 추천 비교는 계속할 수 있습니다.</p>
-        <button type="button" :disabled="!canCompare || loading || running || (explain && !canExplain)" @click="compare">{{ running ? '사례를 비교하고 있습니다…' : '과거 기업과 비교하기' }}</button>
+        <button type="button" :disabled="!canCompare || loading || running || (explain && !canExplain)" @click="compare">{{ running ? 'AI 추천을 준비하고 있어요…' : 'AI 추천 보기' }}</button>
       </template>
       <button type="button" class="secondary" :disabled="loading || running" @click="prepare">준비 상태 새로고침</button>
     </template>

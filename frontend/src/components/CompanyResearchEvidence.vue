@@ -45,7 +45,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
 <template>
   <section class="research" aria-labelledby="research-title">
     <header class="section-header">
-      <div><p class="eyebrow">사업 확장 검토 · 기술과 시장</p><h2 id="research-title">공시 밖에서 더 확인할 근거</h2></div>
+      <div class="heading-copy"><span class="section-number">02</span><div><h2 id="research-title">특허·산업 근거</h2><p class="section-description">공개 특허 후보와 산업 흐름을 참고 자료로 살펴보세요.</p></div></div>
       <button :disabled="loading" @click="load">저장된 근거 새로고침</button>
     </header>
     <p>공시에서 사업화·매출을 확인하고, 특허에서 기술을, 통계에서 산업 흐름을 함께 살펴보세요.</p>
@@ -68,7 +68,10 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
           </details>
           <p class="small">특허 표본은 기업 전체 기술이나 양산·매출 실적을 대표하지 않습니다. 수집일: {{ fetched(data.patents.collected_at) }}</p>
         </template>
-        <p v-else>기업에 연결할 공개 특허를 수집·확인하고 있습니다. 검색 결과가 없다는 것이 특허가 없다는 뜻은 아닙니다.</p>
+        <template v-else>
+          <p class="badge">{{ patentData ? '등록 표본에 공개 특허 없음' : '특허 참고 자료 미등록' }}</p>
+          <p>{{ patentData ? '등록된 표본에서 기준일에 공개된 특허를 확인하지 못했어요.' : '이 기업에 연결된 공개 특허 참고 자료가 아직 등록되지 않았어요.' }} 특허가 없다는 뜻은 아닙니다.</p>
+        </template>
       </article>
       <article v-for="snapshot in data.statistics" :key="snapshot.data.scope" class="evidence-card statistic">
         <p class="eyebrow">KOSIS · 산업 참고 지표</p><h3>{{ snapshot.data.label }}</h3>
@@ -88,7 +91,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
           <p class="small">수집일: {{ fetched(snapshot.collected_at) }}</p>
         </template>
       </article>
-      <article v-if="!data.statistics.length" class="evidence-card"><h3>산업 흐름</h3><p>사업 분야에 맞는 통계 분류와 연속 시계열을 확인하고 있습니다.</p></article>
+      <article v-if="!data.statistics.length" class="evidence-card"><h3>산업 흐름</h3><p class="badge">산업 참고 자료 미등록</p><p>이 기업에 연결된 산업 통계가 아직 등록되지 않았어요. 산업의 성장 여부를 판단한 결과는 아닙니다.</p></article>
     </div>
     <aside class="decision-note"><strong>사업 추가를 결정하기 전에</strong><p>유사 기업의 실제 공급·매출 근거, 우리 회사의 공정·설비 적합성, 필요한 인증·품질 수준과 고객 수요를 함께 확인해야 합니다. 특허나 산업 성장만으로 성공을 판단하지 않습니다.</p></aside>
   </section>
@@ -97,6 +100,10 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
 <style scoped>
 .research { padding: 24px; margin: 24px 0; background: #f5f8ff; border: 1px solid #dbe4f4; border-radius: 16px; }
 .section-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.heading-copy { display: flex; gap: 14px; align-items: flex-start; }
+.section-number { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: #edf3fb; color: #446b9c; font-size: 13px; font-weight: 700; }
+.heading-copy h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
+.section-description { margin: 8px 0 0; font-size: 14px; color: #64748b; line-height: 1.7; }
 h2, h3 { margin: 8px 0 12px; }
 .eyebrow { color: #476a9f; font-size: .8rem; font-weight: 700; margin: 0; }
 .evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

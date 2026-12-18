@@ -1,0 +1,142 @@
+{
+  "version": "reviewed-historical-revenue-v1",
+  "review_method": "assistant_source_review_requested_by_user_not_independent_human_review",
+  "rows": [
+    {
+      "company": "삼성중공업(주)",
+      "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240315000850",
+      "review_notes": [
+        "삼성중공업 2023년 연결 기준 연간 사업부문 매출을 직접 대조했다.",
+        "억원 단위 공시값은 보수적으로 approximate로 저장한다. 총액·비중 재계산과 신사업 인과 해석은 하지 않는다."
+      ],
+      "proofs": [
+        {
+          "block_key": "b000003",
+          "text_sha256": "71a696a3043d45fe511087f234576649247c734befcb2aa45e98124822bc652f",
+          "quote": "회사의 2023년 연결기준 매출액은 전년 동기 대비 34.7% 증가한 80,094억원으로 각 사업부문별 매출액 및 매출비중은 조선해양부문 72,457억원(90.5%), 토건부문 7,637억원(9.5%)입니다. 조선해양부문은 주로 해외 선주를 대상으로 제품 판매가 이루어지고 있고, 토건부문은 국내 건축업주로부터 매출이 발생하고 있습니다.회사는 매출의 대부분을 차지하고 있는 조선해양부문에서 업계를 선도하기 위한 신제품개발과 기존제품의 세계최고 경쟁력 확보를 위한 성능, 품질 차별화에 연구개발 역량을 집중하고 있습니다."
+        }
+      ],
+      "payload": {
+        "rcept_no": "20240315000850",
+        "period_start": "2023-01-01",
+        "period_end": "2023-12-31",
+        "period_kind": "annual",
+        "accounting_scope": "consolidated",
+        "accounting_basis": "K-IFRS",
+        "classification_basis": "disclosed-business-segments",
+        "coverage_status": "partial",
+        "currency": "KRW",
+        "unit_multiplier": 100000000,
+        "total_revenue": null,
+        "total_evidence": [],
+        "segments": [
+          {
+            "label": "조선해양부문",
+            "revenue": "72457",
+            "reported_share": "90.5",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "토건부문",
+            "revenue": "7637",
+            "reported_share": "9.5",
+            "amount_precision": "approximate"
+          }
+        ]
+      }
+    },
+    {
+      "company": "삼성중공업(주)",
+      "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250319000397",
+      "review_notes": [
+        "삼성중공업 2024년 연결 기준 누계 매출을 연간 사업보고서 및 기간과 대조했다.",
+        "별도 연도간 부문 연결은 승인하지 않는다. 공시 비중을 그대로 표시하고 계산 비중은 만들지 않는다."
+      ],
+      "proofs": [
+        {
+          "block_key": "b000003",
+          "text_sha256": "bbf40463e75111348c671c4984ccd7d2a2e437fdcc9f82c9de495c3b48647a97",
+          "quote": "회사의 2024년 연결기준 매출액(누계)은 전년 동기 대비 23.6% 증가한 99,031억원으로 각 사업부문별 매출액 및 매출비중은 조선해양부문 91,224억원(92.1%), 토건부문 7,807억원(7.9%)입니다. 조선해양부문은 주로 해외 선주를 대상으로 제품 판매가 이루어지고 있고, 토건부문은 국내 건축업주로부터 매출이 발생하고 있습니다.회사는 매출의 대부분을 차지하고 있는 조선해양부문에서 업계를 선도하기 위한 신제품개발과 기존제품의 세계최고 경쟁력 확보를 위한 성능, 품질 차별화에 연구개발 역량을 집중하고 있습니다."
+        }
+      ],
+      "payload": {
+        "rcept_no": "20250319000397",
+        "period_start": "2024-01-01",
+        "period_end": "2024-12-31",
+        "period_kind": "annual",
+        "accounting_scope": "consolidated",
+        "accounting_basis": "K-IFRS",
+        "classification_basis": "disclosed-business-segments",
+        "coverage_status": "partial",
+        "currency": "KRW",
+        "unit_multiplier": 100000000,
+        "total_revenue": null,
+        "total_evidence": [],
+        "segments": [
+          {
+            "label": "조선해양부문",
+            "revenue": "91224",
+            "reported_share": "92.1",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "토건부문",
+            "revenue": "7807",
+            "reported_share": "7.9",
+            "amount_precision": "approximate"
+          }
+        ]
+      }
+    },
+    {
+      "company": "삼성SDI(주)",
+      "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250311001275",
+      "review_notes": [
+        "삼성SDI 2024년 사업 개요의 매출액과 매출실적 절의 연결 기준·편광필름 제외 주석을 대조했다.",
+        "15조 6,912억원은 156,912억원으로 단위만 변환했다. 9,010억원 및 공시 비중 95%·5%를 보존한다.",
+        "인접 매출실적 표에서 156,912·9,010억원과 주석의 대응을 추가 확인했으나 격리 표를 공개 근거로 승격하지 않는다.",
+        "이 값은 배터리 신사업·ESS 전용 매출이나 회사의 모든 중단사업을 포함한 수치가 아니다."
+      ],
+      "proofs": [
+        {
+          "block_key": "b000001",
+          "text_sha256": "e8855da2748361717a4d6212f79c8a367ac1e6d348104a723e35e039122f7e13",
+          "quote": "당사의 2024년 매출은 16조 5,922억원으로 전년 대비 22.6% 감소했으며, 영업이익은 3,633억원으로 전년 대비 76.5% 감소했습니다. 에너지솔루션 부문 매출액은 전체 매출액의 95%를 차지하며 전년 대비 4조 7,149억원 감소(△23.1%)한 15조 6,912억원이며, 영업이익은 1조 1,247억원 감소(△83.8%)한 2,177억원입니다. 전자재료 부문의 매출액은 전체 매출액의 5%를 차지하며 전년 대비 1,297억원 감소(△12.6%)한 9,010억원이며, 영업이익은 574억원 감소(△28.3%)한 1,456억원입니다.[에너지솔루션 사업부문]"
+        },
+        {
+          "block_key": "b000040",
+          "text_sha256": "f84c05e2162f436644e9ab484c736d73171bbb36af7d0e0249631ac1c4583337",
+          "quote": "※ 상기 금액은 연결기준으로 작성되었습니다.※ 수출금액에는 로컬수출이 포함되어 있습니다.※ 전자재료 부문의 편광필름 사업 양도 결정에 따라 매출실적 기재시 편광필름을 제외하고 작성하였습니다.(2) 판매경로 및 판매방법 등"
+        }
+      ],
+      "payload": {
+        "rcept_no": "20250311001275",
+        "period_start": "2024-01-01",
+        "period_end": "2024-12-31",
+        "period_kind": "annual",
+        "accounting_scope": "consolidated",
+        "accounting_basis": "K-IFRS",
+        "classification_basis": "disclosed-business-segments-excluding-polarizing-film",
+        "coverage_status": "partial",
+        "currency": "KRW",
+        "unit_multiplier": 100000000,
+        "total_revenue": null,
+        "total_evidence": [],
+        "segments": [
+          {
+            "label": "에너지솔루션 부문",
+            "revenue": "156912",
+            "reported_share": "95",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "전자재료 부문",
+            "revenue": "9010",
+            "reported_share": "5",
+            "amount_precision": "approximate"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,60 +1,150 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRequest } from '../api'
-const props = defineProps({ companyId: { type: Number, required: true } })
+const props = defineProps({
+  companyId: { type: Number, required: true },
+  reportUrl: { type: String, default: '' },
+  reportYear: { type: Number, default: null },
+})
 const data = ref(null)
 const error = ref('')
+const loading = ref(false)
+const rows = computed(() => [...(data.value?.results || [])].sort((a, b) => b.period_end.localeCompare(a.period_end)))
+const availableYears = computed(() => [...new Set(rows.value.map(row => row.period_end.slice(0, 4)))])
+const hasSelectedYear = computed(() => availableYears.value.includes(String(props.reportYear)))
 let requestId = 0
-watch(() => props.companyId, async (id) => {
+let controller
+
+function number(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  const text = String(value)
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return '확인 불가'
+  const [integer, fraction = ''] = text.split('.')
+  const remainder = fraction.replace(/0+$/, '')
+  const whole = BigInt(integer)
+  const sign = integer.startsWith('-') && whole === 0n && remainder ? '-' : ''
+  return sign + new Intl.NumberFormat('ko-KR').format(whole) + (remainder ? `.${remainder}` : '')
+}
+
+function unit(row) {
+  if (row.currency !== 'KRW') return `${row.currency} · ${number(row.unit_multiplier)}배 단위`
+  return ({ 1: '원', 1000: '천원', 1000000: '백만원', 100000000: '억원' })[row.unit_multiplier]
+    || `${number(row.unit_multiplier)}원 단위`
+}
+
+function period(row) {
+  const year = row.period_start.slice(0, 4)
+  return row.period_start === `${year}-01-01` && row.period_end === `${year}-12-31`
+    ? `${year}년` : `${row.period_start} ~ ${row.period_end}`
+}
+
+const hasCalculatedShare = row => row.segments.some(segment => segment.calculated_share !== null && segment.calculated_share !== undefined)
+const isApproximate = row => row.segments.some(segment => segment.amount_precision === 'approximate')
+const includesInternalSales = row => row.classification_basis === 'business-segments-including-internal-transactions'
+const sourceQuotes = row => [...new Set(row.segments.flatMap(segment => segment.evidence || []).map(proof => proof.quote))]
+
+async function load() {
   const current = ++requestId
+  controller?.abort()
+  controller = new AbortController()
+  loading.value = true
   data.value = null
   error.value = ''
   try {
-    const result = await apiRequest(`/api/companies/${id}/revenue-structures/`)
+    const result = await apiRequest(`/api/companies/${props.companyId}/revenue-structures/`, { signal: controller.signal })
     if (current === requestId) data.value = result
   } catch (problem) {
-    if (current === requestId) error.value = problem.message
+    if (current === requestId && problem.name !== 'AbortError') error.value = problem.message || '매출 자료를 불러오지 못했어요. 다시 확인해 주세요.'
+  } finally {
+    if (current === requestId) loading.value = false
   }
-}, { immediate: true })
+}
+watch(() => props.companyId, load, { immediate: true })
+onBeforeUnmount(() => { ++requestId; controller?.abort() })
 </script>
 
 <template>
   <section class="revenue" aria-labelledby="revenue-heading">
-    <h2 id="revenue-heading">과거와 현재의 매출 구조</h2>
-    <p>어떤 사업이 매출을 담당했는지, 확장한 사업이 실제 매출로 확인되는지 살펴보세요.</p>
+    <header class="revenue-header">
+      <span class="section-number">01</span>
+      <div><h2 id="revenue-heading">매출 구조</h2><p>어떤 사업에서 매출이 발생했는지, 확인된 공시 수치로 살펴보세요.</p></div>
+    </header>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="!data" role="status">매출 근거를 불러오고 있습니다.</p>
-    <p v-else-if="!data.results.length">공시의 부문별 매출 근거를 정리·검토하고 있습니다. 전체 매출 증가를 신사업 성과로 대신 표시하지 않습니다.</p>
-    <template v-else>
-      <article v-for="row in data.results" :key="row.id">
-        <h3>{{ row.period_start }} ~ {{ row.period_end }}</h3>
-        <p>{{ row.accounting_scope === 'consolidated' ? '연결' : '별도' }} · {{ row.classification_basis }} · {{ row.currency }} × {{ row.unit_multiplier }}</p>
+    <p v-else-if="loading" role="status">등록된 매출 자료를 확인하고 있어요.</p>
+    <div v-else-if="data && !data.results.length" class="empty-revenue">
+      <span class="availability">사업별 매출 자료 미등록</span>
+      <h3>아직 공개할 수 있는 사업별 매출 자료가 없어요.</h3>
+      <p>매출이 0원이라는 뜻은 아니에요. 이 기업의 사업·제품별 매출 수치가 검증되어 등록되면 이곳에 표시됩니다.</p>
+      <p class="note">수집된 사업보고서와 공개 승인된 매출 자료는 별도예요. 회사 전체 매출만으로 개별 신사업의 실적을 판단하지 않습니다.</p>
+      <a v-if="reportUrl" :href="reportUrl" target="_blank" rel="noopener noreferrer">{{ reportYear ? `${reportYear}년 ` : '' }}사업보고서에서 직접 확인하기 ↗</a>
+    </div>
+    <template v-else-if="data">
+      <div v-if="rows.length" class="available-revenue" role="status">
+        <strong>{{ reportYear && !hasSelectedYear ? '확인된 다른 연도의 매출 자료' : '확인된 매출 자료' }}</strong>
+        <p v-if="reportYear && !hasSelectedYear">선택한 {{ reportYear }}년 사업보고서와 별도로, 검증된 {{ availableYears.join('·') }}년 매출 자료를 보여드려요.</p>
+        <p v-else>{{ availableYears.join('·') }}년 자료를 최근 연도부터 보여드려요. 각 자료의 기간과 출처를 확인해 주세요.</p>
+      </div>
+      <article v-for="row in rows" :key="row.id">
+        <div class="period-heading"><h3>{{ period(row) }}</h3><span>{{ row.accounting_scope === 'consolidated' ? '연결 기준 · 종속회사 포함' : '별도 기준 · 해당 법인' }}</span></div>
+        <p class="unit-label">단위: {{ unit(row) }}<span v-if="isApproximate(row)"> · 반올림 공시값</span></p>
+        <p v-if="includesInternalSales(row)" class="internal-sales-note">부문 간 내부거래가 포함된 금액이에요. 매출액이나 비중을 단순 합산해 회사 전체 매출로 해석하지 마세요. 문단과 표의 비중이 다르면 해당 비중은 표시를 보류합니다.</p>
         <div class="table-scroll"><table>
-          <thead><tr><th>사업·제품 부문</th><th>공시 매출액</th><th>계산 비중</th><th>공시 비중</th></tr></thead>
+          <caption>{{ period(row) }} 사업·제품별 매출 · {{ unit(row) }}</caption>
+          <thead><tr><th scope="col">사업·제품 부문</th><th scope="col">공시 매출액</th><th scope="col">공시 비중</th><th v-if="hasCalculatedShare(row)" scope="col">계산 비중</th></tr></thead>
           <tbody><tr v-for="segment in row.segments" :key="segment.label">
-            <th>{{ segment.label }}</th><td>{{ segment.amount_precision === 'approximate' ? '약 ' : '' }}{{ segment.revenue }}</td>
-            <td>{{ segment.calculated_share === null ? '확인 불가' : `${segment.calculated_share}%` }}</td>
-            <td>{{ segment.reported_share === null ? '미기재' : `${segment.reported_share}%` }}</td>
+            <th scope="row">{{ segment.label }}</th><td class="amount">{{ segment.amount_precision === 'approximate' ? '약 ' : '' }}{{ number(segment.revenue) }} <span>{{ unit(row) }}</span></td>
+            <td>{{ segment.reported_share === null || segment.reported_share === undefined ? '확인된 값 없음' : `${number(segment.reported_share)}%` }}</td>
+            <td v-if="hasCalculatedShare(row)">{{ segment.calculated_share === null || segment.calculated_share === undefined ? '계산하지 않음' : `${number(segment.calculated_share)}%` }}</td>
           </tr></tbody>
         </table></div>
         <p v-if="row.dominant_segment">해당 분류의 최대 매출 부문: {{ row.dominant_segment }}</p>
-        <p v-else>공개된 일부 부문만으로 주력 사업을 단정할 수 없습니다.</p>
+        <p v-else class="note">이 자료만으로 회사 전체의 주력 사업이나 개별 신사업 성과를 단정하지 않습니다.</p>
+        <p v-if="isApproximate(row)" class="note">반올림된 금액으로 정확한 매출 비율이나 기여도를 다시 계산하지 않습니다.</p>
+        <details v-if="sourceQuotes(row).length" class="revenue-proofs"><summary>공시에서 확인한 근거와 집계 범위</summary><blockquote v-for="quote in sourceQuotes(row)" :key="quote">{{ quote }}</blockquote></details>
         <a :href="row.source_url" target="_blank" rel="noopener noreferrer">매출 근거 공시</a>
       </article>
       <article v-for="comparison in data.comparisons" :key="`${comparison.before_id}:${comparison.after_id}`">
         <h3>같은 기준의 매출 변화</h3>
         <p v-if="!comparison.comparable">부문 연결이나 비교 기준을 추가로 확인해야 합니다.</p>
-        <p v-for="item in comparison.segments" :key="item.comparable_key">{{ item.before_label }} → {{ item.after_label }}: {{ item.change_percent === null ? '증감률 계산 불가' : `${item.change_percent}% 변화` }}</p>
+        <p v-for="item in comparison.segments" :key="item.comparable_key">{{ item.before_label }} → {{ item.after_label }}: {{ item.change_percent === null ? '증감률 계산 불가' : `${number(item.change_percent)}% 변화` }}</p>
       </article>
-      <p>{{ data.warning }}</p>
+      <p v-if="data.comparisons.length" class="note">{{ data.warning }}</p>
     </template>
+    <button v-if="error || (data && !data.results.length)" type="button" :disabled="loading" class="reload" @click="load">등록 자료 새로고침</button>
   </section>
 </template>
 
 <style scoped>
-.revenue { margin: 24px 0; padding: 24px; background: white; border: 1px solid #dbe3ef; border-radius: 12px; }
+.revenue { margin: 24px 0 40px; padding: clamp(18px, 3vw, 28px); background: white; border: 1px solid #dbe3ef; border-radius: 14px; }
+.revenue-header { display: flex; align-items: flex-start; gap: 14px; }
+.section-number { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: #edf3fb; color: #446b9c; font-size: 13px; font-weight: 700; }
+h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
+.revenue-header p { margin: 8px 0 0; color: #64748b; font-size: 14px; line-height: 1.7; }
+.empty-revenue { margin-top: 22px; padding: 22px; border: 1px dashed #d6e0ed; border-radius: 10px; background: #fafcfe; }
+.availability { display: inline-block; padding: 5px 9px; border-radius: 6px; background: #edf2f8; color: #58708d; font-size: 12px; }
+.empty-revenue h3 { margin: 14px 0 8px; font-size: 17px; }
+.empty-revenue p { color: #4d617a; font-size: 14px; line-height: 1.8; }
+.empty-revenue a, article a { color: #315d91; font-size: 13px; line-height: 1.7; text-underline-offset: 3px; }
+.note, .unit-label { font-size: 12px; line-height: 1.8; color: #6a7c91; }
+.period-heading { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.period-heading h3 { margin: 0; font-size: 18px; }
+.period-heading span { font-size: 12px; color: #6a7c91; }
+.unit-label { margin: 8px 0; }
+.internal-sales-note { padding: 12px 14px; border-left: 3px solid #b39a68; background: #fff9ee; color: #6c5836; font-size: 13px; line-height: 1.8; }
+.amount { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount span { font-weight: 400; font-size: 12px; color: #64748b; }
+.reload { margin-top: 16px; min-height: 40px; padding: 8px 12px; background: white; color: #315d91; border: 1px solid #cfdae8; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; }
+.reload:focus-visible { outline: 2px solid #315d91; outline-offset: 3px; }
+caption { padding: 8px 0; text-align: left; font-size: 12px; color: #6a7c91; }
 article { margin-top: 20px; }
+.available-revenue { margin-top: 22px; padding: 16px; border-radius: 8px; background: #f0f5fc; color: #36577e; }
+.available-revenue strong { font-size: 14px; }
+.available-revenue p { margin: 6px 0 0; font-size: 13px; line-height: 1.8; }
+.revenue-proofs { margin: 16px 0; color: #52647b; font-size: 13px; }
+.revenue-proofs summary { cursor: pointer; line-height: 1.8; }
+.revenue-proofs blockquote { margin: 12px 0; padding-left: 14px; border-left: 2px solid #c9d9ef; line-height: 1.9; overflow-wrap: anywhere; white-space: pre-wrap; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 10px; text-align: left; border-bottom: 1px solid #dbe3ef; }
+@media (max-width: 480px) { .empty-revenue { padding: 16px; } th, td { padding: 10px 7px; font-size: 13px; } }
 </style>

@@ -6,10 +6,30 @@
 
 ## 1. 선별 자료만 재현
 
-현재 작업은 feature/evidence-expansion-round3에 있으며 develop 병합 전에는 이 기능 브랜치의
-코드를 받는다. 기존 로컬 변경을 보존하는 [Git 안내](COMMIT_CONVENTION.md)와
+기존 데이터·근거 변경과 민트 애니메이션은 develop의 `5d7d927`까지 병합된 상태를 확인했다.
+2026-12-18 후속 작업은 `feature/company-detail-clarity` 브랜치다. 해당 MR이 병합되기 전에는
+이 브랜치의 코드를 확인한다. 기존 로컬 변경을 보존하는 [Git 안내](COMMIT_CONVENTION.md)와
 [실행 안내](LOCAL_SETUP.md)에 따라 DB·가상환경·개인 .env를 준비한다.
 원문·DB·API 키·벡터는 Git에 포함하지 않는다.
+
+### 2026-12-18 추가 자료 재현
+
+아래 명령은 기존 13건 선별 자료 재현에 추가한다. DB·DART/KIPRIS/KOSIS 개인 환경을 먼저 준비한다.
+기본 실행은 수집/승인 계획이며 `--collect`와 `--apply`만 실제 저장한다. 새 migration은 없다.
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/manage.py collect_reviewed_sample --sources docs/data/historical_revenue_sources_2026_12_18.json --collect
+.\backend\.venv\Scripts\python.exe backend/manage.py review_historical_revenue --manifest docs/data/historical_revenue_2026_12_18.json
+.\backend\.venv\Scripts\python.exe backend/manage.py review_historical_revenue --manifest docs/data/historical_revenue_2026_12_18.json --apply
+.\backend\.venv\Scripts\python.exe backend/manage.py collect_reviewed_sample --sources docs/data/samsung_revenue_sources_2026_12_18.json --collect
+.\backend\.venv\Scripts\python.exe backend/manage.py review_historical_revenue --manifest docs/data/samsung_revenue_2026_12_18.json
+.\backend\.venv\Scripts\python.exe backend/manage.py review_historical_revenue --manifest docs/data/samsung_revenue_2026_12_18.json --apply
+.\backend\.venv\Scripts\python.exe backend/manage.py collect_company_evidence --corp-codes 00126380 00164779 --patent-limit 3 --statistics-scopes electronics_manufacturing semiconductor_manufacturing
+```
+
+접수번호·원문 해시가 다르면 승인을 중단하고 원문을 다시 검토한다. 최신 특허 표본과 통계 개정값은
+재실행 시 달라질 수 있다. 삼성전자 매출은 내부거래 포함이며 Harman의 2024년 비중은 불일치로 보류했다.
+DB가 공유되지 않으므로 코드만 받은 뒤 자료가 채워졌다고 가정하지 않는다.
 
 전체 584개 보고서를 다시 받을 필요 없이 [공개 원문 목록](data/team_review_sources_2026_12_17.json)의
 **13개 보고서**만 수집하면 현재 선별 manifest를 재현할 수 있다.

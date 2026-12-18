@@ -135,6 +135,18 @@ def collect_patents(company, limit=2):
 
 
 STAT_SCOPES = {
+    'electronics_manufacturing': {
+        'orgId': '101', 'tblId': 'DT_1F02001', 'objL1': '00', 'objL2': 'C26', 'itmId': 'T10',
+        'label': '전국 전자부품·컴퓨터·영상·음향·통신장비 제조업 생산지수', 'unit': '2020=100',
+        'limitation': '전자 관련 제조업 전체의 생산활동 지표이며 삼성전자 매출이나 특정 제품 시장 규모가 아닙니다.',
+        'trend_allowed': True,
+    },
+    'semiconductor_manufacturing': {
+        'orgId': '101', 'tblId': 'DT_1F02001', 'objL1': '00', 'objL2': 'C261', 'itmId': 'T10',
+        'label': '전국 반도체 제조업 생산지수', 'unit': '2020=100',
+        'limitation': '반도체 제조업 전체의 생산활동 지표이며 삼성전자 실적이나 반도체 매출액을 뜻하지 않습니다.',
+        'trend_allowed': True,
+    },
     'national_manufacturing': {
         'orgId': '101', 'tblId': 'DT_1F02001', 'objL1': '00', 'objL2': 'C', 'itmId': 'T10',
         'label': '전국 제조업 생산지수', 'unit': '2020=100',

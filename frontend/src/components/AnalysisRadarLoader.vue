@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 const props = defineProps({
   mode: { type: String, default: 'analysis' },
   compact: Boolean,
+  resultReady: Boolean,
 })
 
 const paused = ref(false)
@@ -11,7 +12,7 @@ const reducedMotion = ref(false)
 const messageIndex = ref(0)
 const messages = {
   analysis: {
-    title: '우리 회사의 이야기를 읽고 있어요',
+    title: '우리 회사를 알아보고 있어요',
     status: '회사 특징을 분석하고 있어요.',
     lines: [
       '어떤 일을 잘하는 회사인지 살펴볼게요.',
@@ -21,7 +22,7 @@ const messages = {
     ],
   },
   compare: {
-    title: '닮은 기업의 발자취를 찾고 있어요',
+    title: 'AI 추천을 준비하고 있어요',
     status: '과거 기업과 확장 사례를 비교하고 있어요.',
     lines: [
       '우리 회사와 닮은 사업을 살펴볼게요.',
@@ -31,7 +32,7 @@ const messages = {
     ],
   },
   rag: {
-    title: '질문 속 단서를 찾아볼게요',
+    title: '공시에서 답을 찾고 있어요',
     status: '선택한 공시 근거로 답변을 준비하고 있어요.',
     lines: [
       '선택한 공시에서 답의 단서를 살펴볼게요.',
@@ -42,6 +43,11 @@ const messages = {
   },
 }
 const copy = computed(() => messages[props.mode] || messages.analysis)
+const title = computed(() => props.resultReady
+  ? (props.mode === 'compare' ? 'AI 추천 결과를 정리하고 있어요' : '회사 분석 결과를 정리하고 있어요')
+  : copy.value.title)
+const line = computed(() => props.resultReady ? '곧 결과를 보여드릴게요.' : copy.value.lines[messageIndex.value])
+const status = computed(() => props.resultReady ? '결과가 도착해 화면을 준비하고 있어요.' : copy.value.status)
 const still = computed(() => paused.value || reducedMotion.value)
 let timer
 let motionQuery
@@ -68,28 +74,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="radar-loader" :class="{ 'is-still': still, 'is-compact': compact }">
     <div class="radar-scene" aria-hidden="true">
-      <span class="scene-spark spark-one">✦</span>
-      <span class="scene-spark spark-two">✦</span>
-      <span class="scene-dot"></span>
-      <svg class="radar-illustration" viewBox="0 0 320 230" fill="none" focusable="false">
-        <!-- A quiet radar backdrop and little document cards. -->
-        <circle class="orbit orbit-outer" cx="160" cy="111" r="89" />
-        <circle class="orbit" cx="160" cy="111" r="65" />
-        <path class="orbit-line" d="M160 22V200M71 111H249" />
-        <g class="floating-card card-left">
-          <rect x="49" y="85" width="37" height="46" rx="9" fill="white" stroke="#C5E5DF" stroke-width="1.5" />
-          <path d="M59 98H75M59 105H71M59 112H68" stroke="#90BCB5" stroke-width="3" stroke-linecap="round" />
-          <circle cx="75" cy="123" r="5" fill="#E2F5DE" />
-        </g>
-        <g class="floating-card card-right">
-          <rect x="239" y="57" width="33" height="40" rx="8" fill="white" stroke="#C5E5DF" stroke-width="1.5" />
-          <path d="M248 70H263M248 77H258" stroke="#90BCB5" stroke-width="3" stroke-linecap="round" />
-        </g>
+      <svg class="radar-illustration" viewBox="55 23 210 199" fill="none" focusable="false">
         <ellipse class="ground-shadow" cx="160" cy="211" rx="59" ry="8" fill="#D6EBE6" />
         <g class="radar-character">
           <path d="M135 187L131 204Q137 211 148 204L150 187M172 187L174 204Q184 211 190 203L185 186" fill="#7BD8C3" stroke="#245B59" stroke-width="3" stroke-linejoin="round" />
           <path class="antenna" d="M160 66V45" stroke="#245B59" stroke-width="4" stroke-linecap="round" />
-          <circle class="antenna-halo" cx="160" cy="37" r="13" stroke="#66CDB8" stroke-width="2" />
           <circle cx="160" cy="37" r="7" fill="#F8CE72" stroke="#245B59" stroke-width="3" />
           <rect x="104" y="65" width="112" height="132" rx="46" fill="#91E5D1" stroke="#245B59" stroke-width="3" />
           <path d="M117 103C118 84 130 77 144 77" stroke="#CFF8EC" stroke-width="6" stroke-linecap="round" />
@@ -116,22 +105,17 @@ onBeforeUnmount(() => {
             <path d="M81 119Q84 114 90 114" stroke="white" stroke-width="4" stroke-linecap="round" />
           </g>
         </g>
-        <path class="tiny-spark" d="M224 119V131M218 125H230" stroke="#F1C265" stroke-width="3" stroke-linecap="round" />
       </svg>
     </div>
 
     <div class="radar-copy">
-      <span class="radar-label">꼬마 레이더가 함께할게요</span>
-      <p class="radar-title">{{ copy.title }}</p>
+      <p class="radar-title">{{ title }}</p>
       <div class="message-space" aria-hidden="true">
         <Transition name="radar-message" mode="out-in">
-          <p :key="`${mode}-${messageIndex}`" class="radar-message">{{ copy.lines[messageIndex] }}</p>
+          <p :key="resultReady ? 'result-ready' : `${mode}-${messageIndex}`" class="radar-message">{{ line }}</p>
         </Transition>
       </div>
-      <div class="radar-status" role="status" aria-live="polite" aria-atomic="true">
-        <span class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>{{ copy.status }}</span>
-      </div>
+      <span class="radar-status" role="status" aria-live="polite" aria-atomic="true">{{ status }}</span>
     </div>
     <button v-if="!reducedMotion" type="button" class="motion-control"
       :aria-pressed="paused" :aria-label="paused ? '레이더 애니메이션 다시 재생' : '레이더 애니메이션 일시 정지'"
@@ -144,35 +128,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.radar-loader { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; overflow: hidden; margin: 20px 0; padding: 18px 24px 24px; border: 1px solid #d5ebe4; border-radius: 20px; background: radial-gradient(ellipse at 50% 20%, #e7f8f0 0%, #f6fcf9 55%, #fbfdfc 100%); color: #244e4a; text-align: center; }
-.radar-scene { position: relative; width: 280px; max-width: 100%; flex-shrink: 0; }
+.radar-loader { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; overflow: hidden; margin: 20px 0; padding: 20px 24px 14px; border: 1px solid #e4eaf0; border-radius: 16px; background: #fbfcfd; color: #244e4a; text-align: center; }
+.radar-scene { position: relative; width: 144px; max-width: 100%; flex-shrink: 0; margin-bottom: 12px; }
 .radar-illustration { display: block; width: 100%; overflow: visible; }
-.orbit { stroke: #b8dfd2; stroke-width: 1; opacity: .65; }
-.orbit-outer { stroke-dasharray: 3 7; }
-.orbit-line { stroke: #c8e7dc; stroke-width: 1; opacity: .45; }
-.radar-character { animation: radar-bob 3.6s ease-in-out infinite; }
-.ground-shadow { transform-box: fill-box; transform-origin: center; animation: radar-shadow 3.6s ease-in-out infinite; }
+.radar-character { animation: radar-bob 3.8s ease-in-out infinite; }
 .radar-eyes { transform-box: fill-box; transform-origin: center; animation: radar-blink 6.4s infinite; }
-.magnifier { transform-box: fill-box; transform-origin: 80% 90%; animation: radar-inspect 5s ease-in-out infinite; }
-.antenna-halo { transform-box: fill-box; transform-origin: center; animation: radar-signal 3.6s ease-out infinite; }
-.floating-card { transform-box: fill-box; transform-origin: center; animation: radar-card 5.4s ease-in-out infinite; }
-.card-right { animation-delay: -2s; }
-.scene-spark { position: absolute; z-index: 1; font-size: 19px; color: #d2a64c; animation: radar-twinkle 4s ease-in-out infinite; }
-.spark-one { top: 22%; left: 18%; }
-.spark-two { top: 66%; right: 12%; font-size: 12px; animation-delay: -2s; }
-.scene-dot { position: absolute; top: 28%; right: 23%; width: 5px; height: 5px; border-radius: 50%; background: #7ccfba; }
-.tiny-spark { animation: radar-twinkle 4s ease-in-out -1s infinite; }
+.magnifier { transform-box: fill-box; transform-origin: 80% 90%; animation: radar-inspect 4.4s ease-in-out infinite; }
 .radar-copy { min-width: 0; width: 100%; }
-.radar-label { display: block; margin-bottom: 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #528176; }
-.radar-title { margin: 0; font-size: clamp(17px, 2.4vw, 21px); font-weight: 750; line-height: 1.5; letter-spacing: -.04em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
-.message-space { display: grid; align-items: center; min-height: 49px; margin: 2px 0 9px; }
+.radar-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.5; letter-spacing: -.04em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+.message-space { display: grid; align-items: center; min-height: 44px; margin: 3px 0 0; }
 .radar-message { margin: 0; font-size: 13px; line-height: 1.7; color: #5a766e; word-break: keep-all; overflow-wrap: anywhere; }
-.radar-status { display: inline-flex; align-items: center; justify-content: center; gap: 9px; max-width: 100%; font-size: 11px; line-height: 1.6; color: #68857c; }
-.waiting-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
-.waiting-dots i { width: 4px; height: 4px; border-radius: 50%; background: #70ad9c; animation: radar-dot 1.8s ease-in-out infinite; }
-.waiting-dots i:nth-child(2) { animation-delay: .2s; }
-.waiting-dots i:nth-child(3) { animation-delay: .4s; }
-.motion-control { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; margin: 15px 0 -9px; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #52796e; font: inherit; font-size: 11px; cursor: pointer; }
+.radar-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.motion-control { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; margin: 7px 0 0; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #52796e; font: inherit; font-size: 11px; cursor: pointer; }
 .motion-control:hover { border-color: #c1ded2; background: #edf7f1; }
 .motion-control:focus-visible { outline: 2px solid #245b59; outline-offset: 3px; }
 .motion-control svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -180,23 +147,16 @@ onBeforeUnmount(() => {
 .radar-message-enter-from { opacity: 0; transform: translateY(4px); }
 .radar-message-leave-to { opacity: 0; transform: translateY(-4px); }
 .is-compact { flex-direction: row; gap: 12px; padding: 12px 16px; border-radius: 16px; text-align: left; }
-.is-compact .radar-scene { width: 104px; }
+.is-compact .radar-scene { width: 64px; margin: 0; }
 .is-compact .radar-title { font-size: 15px; }
-.is-compact .radar-label { margin-bottom: 4px; font-size: 10px; }
 .is-compact .radar-message { font-size: 12px; }
 .is-compact .message-space { min-height: 42px; margin: 0 0 3px; }
-.is-compact .radar-status { font-size: 10px; justify-content: flex-start; }
 .is-compact .motion-control { align-self: flex-start; flex-shrink: 0; min-width: 28px; margin: 0 -7px 0 0; padding: 5px; }
 .is-compact .motion-control span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .is-still *, .is-still *::before, .is-still *::after { animation-play-state: paused !important; transition: none !important; }
-@keyframes radar-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-@keyframes radar-shadow { 0%, 100% { transform: scaleX(1); opacity: .9; } 50% { transform: scaleX(.85); opacity: .65; } }
+@keyframes radar-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @keyframes radar-blink { 0%, 40%, 44%, 100% { transform: scaleY(1); } 42% { transform: scaleY(.1); } }
-@keyframes radar-inspect { 0%, 100% { transform: rotate(-8deg); } 45%, 60% { transform: rotate(12deg) translate(4px, -2px); } }
-@keyframes radar-signal { 0% { transform: scale(.6); opacity: .65; } 60%, 100% { transform: scale(1.65); opacity: 0; } }
-@keyframes radar-card { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-7px) rotate(3deg); } }
-@keyframes radar-twinkle { 0%, 100% { opacity: .35; } 50% { opacity: .95; } }
-@keyframes radar-dot { 0%, 70%, 100% { opacity: .35; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-2px); } }
-@media (max-width: 480px) { .radar-loader { padding-inline: 16px; } .radar-scene { width: 240px; } .is-compact { gap: 6px; padding: 12px; } .is-compact .radar-scene { width: 68px; } .is-compact .radar-copy { padding-right: 12px; } .is-compact .radar-title { font-size: 14px; } .is-compact .radar-label { display: none; } .is-compact .motion-control { position: absolute; top: 6px; right: 8px; margin: 0; } }
+@keyframes radar-inspect { 0%, 100% { transform: rotate(-3deg); } 45%, 60% { transform: rotate(5deg) translate(1px, -1px); } }
+@media (max-width: 480px) { .radar-loader { padding-inline: 16px; } .radar-scene { width: 128px; } .radar-title { font-size: 17px; } .is-compact { gap: 8px; padding: 12px; } .is-compact .radar-scene { width: 56px; } .is-compact .radar-copy { padding-right: 12px; } .is-compact .radar-title { font-size: 14px; } .is-compact .motion-control { position: absolute; top: 6px; right: 8px; margin: 0; } }
 @media (prefers-reduced-motion: reduce) { .radar-loader *, .radar-loader *::before, .radar-loader *::after { animation: none !important; transition: none !important; } }
 </style>

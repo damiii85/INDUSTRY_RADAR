@@ -1,0 +1,129 @@
+{
+  "version": "reviewed-historical-revenue-v1",
+  "review_method": "assistant_source_review_not_independent_human_review",
+  "rows": [
+    {
+      "company": "삼성전자(주)",
+      "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240312000736",
+      "review_notes": [
+        "원문 ZIP·문단 해시·재파싱을 대조한 사업부문별 공시값이다.",
+        "K-IFRS 연결 기준을 원본 연결재무제표에서 확인했다.",
+        "부문 등 간 내부거래가 포함된다. 비중 합계가 100%를 넘을 수 있어 총액·계산 비중·주력 부문·연도간 증감률을 만들지 않는다.",
+        "조원과 억원의 혼합 표기를 억원으로 환산했다. 신규 사업·HBM 전용 매출로 해석하지 않는다."
+      ],
+      "raw_context": {
+        "accounting": "2.1 재무제표 작성기준연결회사의 연결재무제표는 한국채택국제회계기준에 따라 작성되었습니다. 한국채택국제회계기준은 국제회계기준위원회(\"\"IASB\"\")가 발표한 기준서와 해석서 중 대한민국이 채택한 내용을 의미합니다.한국채택국제회계기준은 재무제표 작성 시 중요한 회계추정의 사용을 허용하고 있으며, 회계정책을 적용함에 있어 경영진의 판단을 요구하고 있습니다. 보다 복잡하고 높은 수준의 판단이 요구되는 부분이나 중요한 가정 및 추정이 요구되는 부분은 주석3에서 설명하고 있습니다.        ",
+        "internal_sales": "※ 각 부문별 매출액은 부문 등 간 내부거래를 포함하고 있습니다."
+      },
+      "proofs": [
+        {
+          "block_key": "b000006",
+          "text_sha256": "8839f5a8b8a947c9883bd367fdd6e321aa67bbe1eb1081ab5451be49bb2d46d2",
+          "quote": "가. 주요 제품 매출 당사는 TV, 냉장고, 세탁기, 에어컨, 스마트폰 등 완제품과 DRAM, NAND Flash, 모바일AP 등 반도체 부품 및 스마트폰용 OLED 패널 등을 생산ㆍ판매하고 있습니다. 아울러 Harman을 통해 디지털 콕핏, 카오디오, 포터블 스피커 등을 생산ㆍ판매하고 있습니다. 2023년 매출은 DX 부문이 169조 9,923억원(65.7%), DS 부문이 66조 5,945억원(25.7%)이며, SDC가 30조 9,754억원(12.0%), Harman은 14조 3,885억원(5.6%) 입니다."
+        }
+      ],
+      "payload": {
+        "rcept_no": "20240312000736",
+        "period_start": "2023-01-01",
+        "period_end": "2023-12-31",
+        "period_kind": "annual",
+        "accounting_scope": "consolidated",
+        "accounting_basis": "K-IFRS",
+        "classification_basis": "business-segments-including-internal-transactions",
+        "coverage_status": "partial",
+        "currency": "KRW",
+        "unit_multiplier": 100000000,
+        "total_revenue": null,
+        "total_evidence": [],
+        "segments": [
+          {
+            "label": "DX 부문",
+            "revenue": "1699923",
+            "reported_share": "65.7",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "DS 부문",
+            "revenue": "665945",
+            "reported_share": "25.7",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "SDC",
+            "revenue": "309754",
+            "reported_share": "12.0",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "Harman",
+            "revenue": "143885",
+            "reported_share": "5.6",
+            "amount_precision": "approximate"
+          }
+        ]
+      }
+    },
+    {
+      "company": "삼성전자(주)",
+      "source_url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250311001085",
+      "review_notes": [
+        "원문 ZIP·문단 해시·재파싱을 대조한 사업부문별 공시값이다.",
+        "K-IFRS 연결 기준을 원본 연결재무제표에서 확인했다.",
+        "부문 등 간 내부거래가 포함된다. 비중 합계가 100%를 넘을 수 있어 총액·계산 비중·주력 부문·연도간 증감률을 만들지 않는다.",
+        "조원과 억원의 혼합 표기를 억원으로 환산했다. 신규 사업·HBM 전용 매출로 해석하지 않는다.",
+        "Harman 비중이 원문 문단 4.7%, 인접 표 4.8%로 불일치하여 reported_share는 null이다. 금액 142,749억원은 일치한다."
+      ],
+      "raw_context": {
+        "accounting": "경영진은 한국채택국제회계기준에 따라 이 연결재무제표를 작성하고 공정하게 표시할 책임이 있으며, 부정이나 오류로 인한 중요한 왜곡표시가 없는 연결재무제표를 작성하는데 필요하다고 결정한 내부통제에 대해서도 책임이 있습니다.",
+        "internal_sales": "※ 각 부문별 매출액은 부문 등 간 내부거래를 포함하고 있습니다."
+      },
+      "proofs": [
+        {
+          "block_key": "b000006",
+          "text_sha256": "215d366799744445ed6c5d5bd819c8eebe0f7e392c0f2e170ade7ea8854d3426",
+          "quote": "가. 주요 제품 매출 당사는 TV, 냉장고, 세탁기, 에어컨, 스마트폰 등 완제품과 DRAM, NAND Flash, 모바일AP 등 반도체 부품 및 스마트폰용 OLED 패널 등을 생산ㆍ판매하고 있습니다. 아울러 Harman을 통해 디지털 콕핏, 카오디오, 포터블 스피커 등을 생산ㆍ판매하고 있습니다. 2024년 매출은 DX 부문이 174조 8,877억원(58.1%), DS 부문이 111조 660억원(36.9%)이며, SDC가 29조 1,578억원(9.7%), Harman은 14조 2,749억원(4.7%)입니다."
+        }
+      ],
+      "payload": {
+        "rcept_no": "20250311001085",
+        "period_start": "2024-01-01",
+        "period_end": "2024-12-31",
+        "period_kind": "annual",
+        "accounting_scope": "consolidated",
+        "accounting_basis": "K-IFRS",
+        "classification_basis": "business-segments-including-internal-transactions",
+        "coverage_status": "partial",
+        "currency": "KRW",
+        "unit_multiplier": 100000000,
+        "total_revenue": null,
+        "total_evidence": [],
+        "segments": [
+          {
+            "label": "DX 부문",
+            "revenue": "1748877",
+            "reported_share": "58.1",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "DS 부문",
+            "revenue": "1110660",
+            "reported_share": "36.9",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "SDC",
+            "revenue": "291578",
+            "reported_share": "9.7",
+            "amount_precision": "approximate"
+          },
+          {
+            "label": "Harman",
+            "revenue": "142749",
+            "reported_share": null,
+            "amount_precision": "approximate"
+          }
+        ]
+      }
+    }
+  ]
+}
