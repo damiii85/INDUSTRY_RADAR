@@ -17,6 +17,21 @@ const metrics = computed(() => data.value?.financial_metrics)
 const integer = new Intl.NumberFormat('ko-KR')
 const rate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
 const signedRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+const history = computed(() => [...(data.value?.history || [])].sort((a, b) => a.fiscal_year - b.fiscal_year))
+const peakRevenue = computed(() => Math.max(0, ...history.value.map(row => Number(row.revenue))))
+const operationGroups = computed(() => {
+  const groups = new Map([
+    ['연구개발', []], ['원재료·매입', []], ['생산·설비', []], ['기타 운영 지표', []],
+  ])
+  for (const item of data.value?.operations || []) {
+    let group = '기타 운영 지표'
+    if (/연구개발|연구과제/.test(item.label)) group = '연구개발'
+    else if (/원재료|매입/.test(item.label)) group = '원재료·매입'
+    else if (/생산|가동률|설비/.test(item.label)) group = '생산·설비'
+    groups.get(group).push(item)
+  }
+  return [...groups].filter(([, items]) => items.length)
+})
 
 watch(() => [props.companyId, props.year, scope.value, retry.value], async ([id, year, selectedScope], _, onCleanup) => {
   const controller = new AbortController()
@@ -45,6 +60,13 @@ function money(value, currency) {
   return `${integer.format(BigInt(value))} ${currency === 'KRW' ? '원' : currency}`
 }
 
+function compactMoney(value, currency) {
+  if (value != null && currency === 'KRW' && Math.abs(Number(value)) >= 1e12) {
+    return `${rate.format(Number(value) / 1e12)}조 원`
+  }
+  return money(value, currency)
+}
+
 function percent(value, signed = false, unit = '%') {
   return value == null ? '비교 자료 없음' : `${(signed ? signedRate : rate).format(value)}${unit}`
 }
@@ -70,16 +92,12 @@ function percent(value, signed = false, unit = '%') {
         <dl class="metrics-grid">
           <div>
             <dt>매출액</dt>
-            <dd>{{ money(metrics.revenue, metrics.currency) }}</dd>
-            <small>전기 {{ money(metrics.previous_revenue, metrics.currency) }}</small>
-          </div>
-          <div>
-            <dt>전년 대비 매출</dt>
-            <dd>{{ percent(metrics.revenue_growth_percent, true) }}</dd>
+            <dd :title="money(metrics.revenue, metrics.currency)">{{ compactMoney(metrics.revenue, metrics.currency) }}</dd>
+            <small v-if="metrics.revenue_growth_percent != null">전년 대비 {{ percent(metrics.revenue_growth_percent, true) }}</small>
           </div>
           <div>
             <dt>매출원가</dt>
-            <dd>{{ money(metrics.cost_of_sales, metrics.currency) }}</dd>
+            <dd :title="money(metrics.cost_of_sales, metrics.currency)">{{ compactMoney(metrics.cost_of_sales, metrics.currency) }}</dd>
           </div>
           <div>
             <dt>매출원가율</dt>
@@ -88,12 +106,23 @@ function percent(value, signed = false, unit = '%') {
           </div>
         </dl>
         <a :href="metrics.source.url" target="_blank" rel="noopener noreferrer">OpenDART 재무제표 근거 보기</a>
-        <details v-if="data.history.length > 1" class="history">
-          <summary>최근 연간 매출 추이 · 동일 회계 범위</summary>
-          <table>
+        <figure v-if="history.length > 1 && peakRevenue > 0 && history.every(row => Number(row.revenue) >= 0)" class="history">
+          <figcaption><strong>최근 연간 매출</strong> <small>· 동일 회계 범위</small></figcaption>
+          <ul class="history-bars">
+            <li v-for="row in history" :key="row.fiscal_year">
+              <span>{{ row.fiscal_year }}년</span>
+              <span class="bar-track" aria-hidden="true"><span :style="{ width: Number(row.revenue) / peakRevenue * 100 + '%' }"></span></span>
+              <span :title="money(row.revenue, metrics.currency)">{{ compactMoney(row.revenue, metrics.currency) }}</span>
+            </li>
+          </ul>
+        </figure>
+        <details class="history">
+          <summary>정확한 금액과 연도별 출처</summary>
+          <p>매출 {{ money(metrics.revenue, metrics.currency) }} · 전기 {{ money(metrics.previous_revenue, metrics.currency) }} · 매출원가 {{ money(metrics.cost_of_sales, metrics.currency) }}</p>
+          <table v-if="history.length">
             <thead><tr><th scope="col">사업연도</th><th scope="col">매출액</th><th scope="col">출처</th></tr></thead>
             <tbody>
-              <tr v-for="row in data.history" :key="row.fiscal_year">
+              <tr v-for="row in history" :key="row.fiscal_year">
                 <th scope="row">{{ row.fiscal_year }}년</th>
                 <td>{{ money(row.revenue, metrics.currency) }}</td>
                 <td><a :href="row.url" target="_blank" rel="noopener noreferrer">공시</a></td>
@@ -104,15 +133,20 @@ function percent(value, signed = false, unit = '%') {
       </template>
       <p v-else>선택한 연도의 재무제표 수집 자료가 아직 없어요.</p>
       <section v-if="data?.operations?.length" class="operations" aria-labelledby="operations-title">
-        <h3 id="operations-title">연구개발·생산·설비</h3>
-        <ul>
-          <li v-for="item in data.operations" :key="item.key">
-            <strong>{{ item.label }}</strong>
-            <span>{{ item.value }}{{ item.unit === '%' ? '' : ` ${item.unit || ''}` }}</span>
-            <small v-if="item.scope">{{ item.scope }}</small>
-            <a :href="item.source.url" target="_blank" rel="noopener noreferrer">공시 근거</a>
-          </li>
-        </ul>
+        <h3 id="operations-title">운영 지표</h3>
+        <div class="operation-grid">
+          <section v-for="[group, items] in operationGroups" :key="group">
+            <h4>{{ group }}</h4>
+            <ul>
+              <li v-for="item in items" :key="item.key">
+                <strong>{{ item.label }}</strong>
+                <span class="operation-value">{{ item.value }}{{ item.unit === '%' && !item.value.endsWith('%') ? '%' : item.unit && item.unit !== '%' ? ` ${item.unit}` : '' }}</span>
+                <small v-if="item.scope">{{ item.scope }}</small>
+                <a :href="item.source.url" target="_blank" rel="noopener noreferrer" :aria-label="`${item.label} 공시 근거`">공시 <span aria-hidden="true">↗</span></a>
+              </li>
+            </ul>
+          </section>
+        </div>
       </section>
     </template>
   </section>
@@ -130,8 +164,18 @@ dt { font-size: 0.9rem; color: #475569; }
 dd { font-size: 1.05rem; font-weight: 700; margin: 6px 0 0; overflow-wrap: anywhere; }
 .operations { margin-top: 24px; border-top: 1px solid #e2e8f0; }
 .operations ul { padding: 0; list-style: none; display: grid; gap: 8px; }
-.operations li { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.history { margin-top: 14px; }
+.operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.operation-grid section { padding: 14px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.operation-grid h4 { margin: 0 0 12px; }
+.operations li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e2e8f0; font-size: .875rem; overflow-wrap: anywhere; }
+.operation-value { font-weight: 700; grid-column: 1; }
+.operations li a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.history { margin: 16px 0 0; }
+figure.history { padding: 16px; border-radius: 10px; background: #f4f7fb; }
+.history-bars { display: grid; gap: 10px; list-style: none; padding: 0; margin: 14px 0 0; }
+.history-bars li { display: grid; grid-template-columns: 4rem minmax(24px, 1fr) minmax(0, 9rem); align-items: center; gap: 8px; font-size: .875rem; }
+.bar-track { background: #e0e8f3; border-radius: 4px; overflow: hidden; }
+.bar-track span { display: block; height: 12px; background: #315d91; }
 .history summary { cursor: pointer; font-weight: 600; }
 table { border-collapse: collapse; margin-top: 8px; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 7px 5px; border-bottom: 1px solid #e2e8f0; }
