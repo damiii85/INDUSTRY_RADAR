@@ -2,6 +2,8 @@
 
 [팀 개발 안내로 돌아가기](../START_HERE.md) · [DB/API 변경 안내](../START_HERE.md#change)
 
+운영 이미지·별도 배포용 Compose·HTTPS 프록시는 [배포 공통 준비](DEPLOYMENT.md)를 참고한다. 아래 기본 Compose는 개발 DB만 실행한다.
+
 **두 방식 모두 Django와 Vue는 로컬에서 실행한다. Docker가 맡는 것은 DB 하나뿐이다.** 지금 Compose에 Django/Vue 컨테이너는 없으므로 `docker compose up`만으로 웹 서비스가 켜지지 않는다. 아래는 실행 안내이며 이번 문서 정리에서 설치·DB 생성·migrate·서버 기동을 실행한 것은 아니다.
 
 모든 PowerShell 명령은 `backend/manage.py`, `frontend/package.json`, `docker-compose.yml`이 있는 **개발 저장소 루트** 기준이다. `.venv` 직접 경로를 쓰므로 가상환경 활성화 정책을 바꿀 필요는 없다.
@@ -165,6 +167,8 @@ Pop-Location
 참고: [Compose up](https://docs.docker.com/reference/cli/docker/compose/up/) · [Compose stop](https://docs.docker.com/reference/cli/docker/compose/stop/) · [Django migrations](https://docs.djangoproject.com/en/5.2/topics/migrations/). Docker 경로는 기존 검증 기록이 있고, 오늘 재기동한 것은 아니다. 로컬 PostgreSQL 경로는 실행 안내이며 검증 완료를 주장하지 않는다.
 
 ## DB 변경 전 백업
+
+다른 PC로 이전할 때는 [DB 백업·새 DB 복원 안내](DB_TRANSFER.md)를 따른다. 자동 스크립트는 기존 DB를 덮어쓰지 않고 새 이름에만 복원한다.
 
 <details>
 <summary>기존 데이터가 있을 때: 변경 전 백업 예시</summary>

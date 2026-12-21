@@ -1,0 +1,7 @@
+# Layer on compose.deploy.yml for an EC2 backend with a Vercel frontend.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    image: industry-radar:api-deploy
