@@ -20,6 +20,38 @@ tags:
   description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/companies/suggestions/:
+    get:
+      tags: [companies]
+      operationId: company_suggestions
+      summary: 한글 초성·기업명·코드로 자동완성 후보 조회
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '200':
+          description: 일치도와 보고서 보유 여부로 정렬한 최대 6건
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    maxItems: 6
+                    items:
+                      type: object
+                      required: [id, name, stock_code, corp_code]
+                      properties:
+                        id: {type: integer}
+                        name: {type: string}
+                        stock_code: {type: string}
+                        corp_code: {type: string}
+        '400':
+          description: 검색어가 비어 있거나 요청 형식이 잘못됨
   /api/benchmark/strategy/:
     post:
       tags: [benchmark]
