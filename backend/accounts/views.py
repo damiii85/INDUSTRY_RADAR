@@ -1,8 +1,10 @@
+import secrets
+
 from django.conf import settings
 from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from django.middleware.csrf import get_token, rotate_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -13,10 +15,14 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from companies.models import Company
+
 from .serializers import EmptySerializer, LoginSerializer, SignupSerializer, UserSerializer
 from .services import login_user, revoke_refresh, rotate_refresh
 from .models import AccountProfile, MemberCompanyProfile
-from .serializers import CompanyProfileSerializer, NicknameSerializer
+from .serializers import (
+    AnalysisTargetSerializer, CompanyProfileSerializer, NicknameSerializer,
+)
 
 
 class AuthThrottle(AnonRateThrottle):
@@ -170,3 +176,51 @@ class CompanyProfileView(APIView):
             status=201 if created else 200,
             headers={"Cache-Control": "no-store"},
         )
+
+
+class AnalysisTargetView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    def target_response(self, company):
+        target = None
+        if company is not None:
+            target = {
+                'id': company.pk, 'name': company.name,
+                'stock_code': company.stock_code, 'corp_code': company.corp_code,
+                'industry_code': company.industry_code,
+            }
+        return Response({'target': target})
+
+    def get(self, request):
+        profile = AccountProfile.objects.filter(user=request.user).select_related(
+            'analysis_company',
+        ).first()
+        return self.target_response(profile.analysis_company if profile else None)
+
+    def put(self, request):
+        data = AnalysisTargetSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        company = Company.objects.filter(pk=data.validated_data['company_id']).first()
+        if company is None:
+            raise NotFound('분석 대상 기업을 찾을 수 없습니다.')
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            profile, _ = AccountProfile.objects.get_or_create(
+                user=request.user, defaults={'nickname': '탐색자_' + secrets.token_hex(4)},
+            )
+            profile.analysis_company = company
+            profile.save(update_fields=['analysis_company', 'updated_at'])
+        return self.target_response(company)
+
+    def delete(self, request):
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            AccountProfile.objects.filter(user=request.user).update(
+                analysis_company=None, updated_at=timezone.now(),
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

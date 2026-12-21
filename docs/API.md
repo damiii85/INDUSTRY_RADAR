@@ -423,3 +423,21 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 2026-12-15: `GET /api/companies/{id}/revenue-structures/` 추가. 선택 query는 `from_year`(2021), `to_year`(2025), `as_of`(오늘)이며 최대 10개년·미래 기준일 금지·승인/원문 검증·정정 유효 버전을 적용한다. 응답은 `{company_id,as_of,status,results,comparisons,warning}`. 금액·비중·증감률은 Decimal 문자열 또는 null이며 전체/부분 공개와 연결/별도·기간·분류를 보존한다. [매출 계약·외부 소스 확인 범위](DATA_SOURCE_EXTENSION.md)를 따른다. 입력 명령은 비공개 초안만 생성하며 공개 승인 API는 이번에 추가하지 않았다.
 
 2026-12-15: `GET /api/companies/{id}/research-evidence/?as_of=YYYY-MM-DD` 추가. 기본은 오늘이며 미래 날짜·미등록 query는 400. `{company_id,as_of,patents,statistics,score_eligible:false,warning}`를 반환한다. 저장된 공개 참고 자료만 조회하며 외부 API 호출은 없다. 특허는 기업명 검색 CANDIDATE이며 공개일·수집일을 검사한다. 산업 통계는 표/항목/분류/단위가 일치한 시계열을 반환하고 비교 조건 미확인 시 전년비는 null이다. [기업분석 근거 연결 계약](COMPANY_EVIDENCE.md)을 따른다.
+
+## 분석 대상 등록과 연간 사업 실적
+
+- `GET /api/accounts/me/analysis-target/`는 로그인한 회원의 `{target}`을 반환한다. 미등록이면 `target`은 `null`이다. 등록된 응답은 기업 ID, 기업명, 종목코드, DART 고유번호, 업종코드를 포함한다.
+- `PUT /api/accounts/me/analysis-target/`는 `{company_id}`로 기존 수집 기업을 저장한다. 기업이 없으면 `404`다. `DELETE`는 본인 선택을 해제하고 `204`를 반환한다. 응답은 `no-store`다.
+- `GET /api/companies/{id}/financials/`는 공개 저장 자료를 조회한다. `year`, `period=annual`, `scope=CFS|OFS`, `as_of`가 선택 인자다. `scope`를 생략하면 해당 연도의 연결 자료를 우선하며 응답에 실제 범위를 표시한다. `financial_metrics`는 통화, 매출·전기 매출, 매출 증가율, 매출원가·원가율·전기 대비 차이와 공시 출처를 반환한다. 금액과 비율은 십진 문자열 또는 `null`이다.
+- `history`는 선택 연도까지 최근 5개 사업연도 중 같은 회계 범위·통화로 확인한 매출을 반환한다. `operations`는 원문 셀과 단위를 대조한 R&D, 원재료, 생산·설비 항목이다. 보고서 기준일에 유효한 자료만 반환하며 화면 조회 시 OpenDART와 GMS를 호출하지 않는다.
+
+## DART 기업 두 곳 직접 비교
+
+`POST /api/benchmark/strategy/`는 로그인 회원이 고른 `company_id`, `peer_id`, 선택 `year`, `scope`, `as_of`, 필수 `external_ai_consent`를 검증한다. 공통 연도의 확인된 공시와 재무·운영·사례를 GMS에 보내 `new_business_opportunities`, `existing_business_improvements`, `missing_data`, 서버 출처 목록 `sources`를 반환한다. 각각의 제안은 제공된 source_id와 정확 인용을 포함한다. 결과는 회원별 AI 실행 기록에 저장하며 동일 근거·모델 재요청은 완료 캐시를 반환한다. 두 기업 자료가 부족하면 409, 출처 검증 실패는 502, 공급자 오류는 503, 시간 초과는 504다.
+
+매그나칩반도체처럼 사업보고서 대신 별도 감사보고서를 제출하는 기업은 `AUDIT` 보고서 유형을 사용한다. 일반기업회계기준 감사보고서와 다른 재무 작성 기준의 공시는 단순 차이 계산을 보류하고 각각의 금액·출처를 표시한다. `collect_audit_reports --corp-code 01442090`은 엄격 XML 및 기간·단위·계정 열을 확인한다. 2021년 원문은 보존했으며 현재 구조 검증에서 반영이 보류되었다.
+
+- `GET /api/companies/compare/?company_id=…&peer_id=…&year=…&scope=CFS&as_of=YYYY-MM-DD`는 명시적으로 고른 서로 다른 기업 두 곳의 저장된 공개 근거를 반환한다. `company_id`, `peer_id`는 필수다. 등록해 둔 분석 대상은 브라우저가 기본값으로 불러온다. 비교 API는 회원 설정을 변경하지 않는다.
+- 조건을 생략하면 가장 최근 공통 사업연도와 공통 회계 범위를 선택한다. 공통 범위에서 연결을 우선한다. 같은 회계 기간·범위·통화가 확인된 재무 지표만 내 기업에서 비교 기업 값을 빼서 차이를 반환한다. 같은 기업이나 미래 기준일은 `400`, 원장에 없는 기업은 `404`다.
+- 응답은 `company`, `peer`, `fiscal_year`, `available_years`, `shared_years`, `scope`, `available_scopes`, `industry_status`, `business_similarity`, `financial_comparison`을 포함한다. 각 기업의 `report`, `overview`, `financial_metrics`, `operations`, `revenue_structures`, `coverage`, `changes`에서 자료와 출처를 확인한다. 비교 시 선택한 범위에 승인 사례가 있으면 기존 사례 채팅으로 질문할 수 있다.
+- 기업 검색은 저장된 DART 기업 원장을 읽는다. 원장에만 존재하는 회사도 선택할 수 있으며, 공시나 검토 데이터가 없을 경우 응답에서 그 상태를 구분한다. 공식 원장은 `python backend/manage.py collect_company_catalog --download --apply`로 가져온다. 존재하는 기업의 기본정보와 공시 자료는 유지한다.

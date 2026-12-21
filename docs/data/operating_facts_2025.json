@@ -1,0 +1,42 @@
+[
+  {
+    "receipt": "20260310002820",
+    "fiscal_year": 2025,
+    "facts": [
+      {"block_key":"b000128","unit_block_key":"b000127","metric_key":"research-cost","label":"연구개발비 총계","value":"37,754,815","unit":"백만원","scope":"연결 · 정부보조금 차감 전","row":1,"column":1},
+      {"block_key":"b000128","metric_key":"research-ratio","label":"매출 대비 연구개발비","value":"11.3%","unit":"%","scope":"연결 · 공시 비율","row":5,"column":1},
+      {"block_key":"b000133","metric_key":"research-foldable","label":"공개 연구과제","value":"Galaxy 폴더블","scope":"DX 부문","row":1,"column":1},
+      {"block_key":"b000013","unit_block_key":"b000012","metric_key":"mobile-ap-purchases","label":"모바일 AP 솔루션 매입액","value":"138,272","unit":"억원","scope":"DX 부문 · 내부거래 제외","row":1,"column":3},
+      {"block_key":"b000013","unit_block_key":"b000012","metric_key":"display-panel-purchases","label":"디스플레이 패널 매입액","value":"79,606","unit":"억원","scope":"DX 부문 · 내부거래 제외","row":2,"column":2},
+      {"block_key":"b000028","unit_block_key":"b000027","metric_key":"tv-monitor-capacity","label":"TV·모니터 등 생산능력","value":"56,283","unit":"천대","scope":"DX 부문","row":2,"column":2},
+      {"block_key":"b000028","unit_block_key":"b000027","metric_key":"tv-monitor-output","label":"TV·모니터 등 생산실적","value":"44,361","unit":"천대","scope":"DX 부문","row":2,"column":3},
+      {"block_key":"b000028","metric_key":"tv-monitor-utilization","label":"TV·모니터 등 가동률","value":"78.8%","unit":"%","scope":"DX 부문 · 생산능력 기준","row":2,"column":4},
+      {"block_key":"b000031","metric_key":"memory-utilization","label":"메모리 가동률","value":"100%","unit":"%","scope":"DS 부문 · 가동 가능 시간 기준","row":2,"column":4}
+    ]
+  },
+  {
+    "receipt": "20260317000635",
+    "fiscal_year": 2025,
+    "facts": [
+      {"block_key":"b000084","unit_block_key":"b000083","metric_key":"research-cost","label":"연구개발비용 합계","value":"6,732,527","unit":"백만원","scope":"연결","row":6,"column":1},
+      {"block_key":"b000084","metric_key":"research-ratio","label":"매출 대비 연구개발비","value":"6.9%","unit":"%","scope":"연결 · 공시 비율","row":9,"column":1},
+      {"block_key":"b000087","metric_key":"research-mobile-nand","label":"공개 연구과제","value":"1) 모바일용 NAND","scope":"제78기","row":1,"column":1},
+      {"block_key":"b000087","metric_key":"research-server-cmm","label":"공개 연구과제","value":"3) 서버용 CMM","scope":"제78기","row":3,"column":0},
+      {"block_key":"b000028","metric_key":"semiconductor-utilization","label":"반도체 평균 가동률","value":"100%","unit":"%","scope":"반도체 · 공시 산정 기준","row":1,"column":3},
+      {"block_key":"b000035","unit_block_key":"b000034","metric_key":"equipment-investment","label":"설비 투자 누적 실적","value":"30,173","unit":"십억원","scope":"보완투자 등 · 유형자산 취득 기준","row":1,"column":4}
+    ]
+  },
+  {
+    "receipt": "20260318001264",
+    "fiscal_year": 2025,
+    "facts": [
+      {"block_key":"b000104","unit_block_key":"b000103","metric_key":"research-cost","label":"연구개발비 총계","value":"6,413","unit":"백만원","scope":"정부보조금 차감 전","row":1,"column":1},
+      {"block_key":"b000104","metric_key":"research-ratio","label":"매출 대비 연구개발비","value":"1.4%","unit":"%","scope":"공시 비율","row":7,"column":1},
+      {"block_key":"b000110","metric_key":"research-pafc-cost","label":"공개 연구과제","value":"PAFC 연료전지 원가개선 모델 개발","scope":"개량·개선","row":1,"column":1},
+      {"block_key":"b000110","metric_key":"research-ccus-fuel-cell","label":"공개 연구과제","value":"CCUS 연계형 연료전지 시스템 개발","scope":"신기술·신제품","row":2,"column":1},
+      {"block_key":"b000015","unit_block_key":"b000014","metric_key":"fuel-cell-capacity","label":"연료전지 생산능력","value":"205.0","unit":"MW","scope":"익산·군산 공장","row":1,"column":4},
+      {"block_key":"b000015","unit_block_key":"b000014","metric_key":"fuel-cell-output","label":"연료전지 생산실적","value":"162.4","unit":"MW","scope":"익산·군산 공장","row":2,"column":1},
+      {"block_key":"b000015","metric_key":"fuel-cell-utilization","label":"연료전지 평균 가동률","value":"79%","unit":"%","scope":"익산·군산 공장 · 생산능력 기준","row":3,"column":1}
+    ]
+  }
+]

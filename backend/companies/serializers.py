@@ -8,6 +8,7 @@ from .services import analysis_status
 class CompanyQuerySerializer(StrictSerializer):
     q = serializers.CharField(max_length=100, allow_blank=True, default='')
     supported_only = serializers.BooleanField(default=False)
+    has_reports = serializers.BooleanField(default=False)
     industry = serializers.CharField(max_length=40, allow_blank=True, default='')
     year = serializers.IntegerField(min_value=1900, max_value=9999, required=False)
     page = serializers.IntegerField(min_value=1, default=1)

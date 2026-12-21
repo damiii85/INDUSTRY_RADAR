@@ -1,4 +1,3 @@
-import hashlib
 
 from django.core.paginator import EmptyPage, Paginator
 from django.db import transaction
@@ -24,7 +23,7 @@ from .serializers import (
     CommentInput, CommentOutput, CompanyQuery, PageInput, PostInput, PostOutput, PostQuery,
 )
 from .parsing import PARSER_VERSION
-from .report_selection import selected_report_ids
+from .report_selection import business_overview, selected_report_ids
 
 
 class ReportQuerySerializer(StrictSerializer):
@@ -52,26 +51,7 @@ class PublicReportSerializer(serializers.ModelSerializer):
         return analysis_status([report])
 
     def get_business_overview(self, report):
-        if report.is_withdrawn:
-            return None
-        version = report.active_parser_version or PARSER_VERSION
-        for block in report.public_paragraphs:
-            if block.parser_version != version:
-                continue
-            if not any('사업의 개요' in title for title in block.section_path):
-                continue
-            if hashlib.sha256(block.text.encode('utf-8')).hexdigest() != block.text_sha256:
-                continue
-            if len(block.text) < 60:
-                continue
-            text = block.text[:2000]
-            return {
-                'text': text, 'source_block_id': block.pk,
-                'section_path': block.section_path, 'fiscal_year': report.fiscal_year,
-                'rcept_no': report.rcept_no, 'source_url': report.source_url,
-                'char_start': 0, 'char_end': len(text), 'truncated': len(text) < len(block.text),
-            }
-        return None
+        return business_overview(report, report.public_paragraphs)
 
 
 class CompanyReportsView(ListAPIView):

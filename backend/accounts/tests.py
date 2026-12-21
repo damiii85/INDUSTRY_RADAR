@@ -7,6 +7,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from companies.models import Company
 from .models import AccountProfile
 
 
@@ -20,6 +21,24 @@ class AuthenticationTests(TestCase):
             "password_confirm": "Sample-Secret!52",
             "email": "member@example.com",
         }
+
+    def test_analysis_target_is_private_and_can_be_cleared(self):
+        endpoint = '/api/accounts/me/analysis-target/'
+        self.assertEqual(self.client.get(endpoint).status_code, 401)
+        company = Company.objects.create(name='공시 표본', corp_code='00126380')
+        user = get_user_model().objects.create_user(username='analysisowner')
+        other = get_user_model().objects.create_user(username='analysisother')
+        self.client.force_authenticate(user=user)
+        self.assertIsNone(self.client.get(endpoint).data['target'])
+        self.assertEqual(self.client.put(endpoint, {'company_id': 9999}, format='json').status_code, 404)
+        result = self.client.put(endpoint, {'company_id': company.pk}, format='json')
+        self.assertEqual(result.data['target']['id'], company.pk)
+        self.client.force_authenticate(user=other)
+        self.assertIsNone(self.client.get(endpoint).data['target'])
+        self.client.force_authenticate(user=user)
+        self.assertEqual(self.client.delete(endpoint).status_code, 204)
+        self.assertIsNone(self.client.get(endpoint).data['target'])
+        self.assertTrue(Company.objects.filter(pk=company.pk).exists())
 
     def post(self, path, data):
         return self.client.post(
