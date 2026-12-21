@@ -17,6 +17,11 @@ const total = ref(0)
 const page = ref(Number(initial.get('page')) || 1)
 const loading = ref(false)
 const error = ref('')
+const suggestionQuery = ref('')
+const suggestionOpen = ref(false)
+const suggestions = ref([])
+const activeSuggestion = ref(-1)
+const showSuggestions = computed(() => suggestionOpen.value && suggestions.value.length > 0)
 const statusLabels = { ready: '분석 준비 완료', review_required: '분석 검토 중', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
 let controller = null
 let sequence = 0
@@ -82,9 +87,67 @@ function exploreCompany(query) {
 }
 
 function submitSearch() {
+  suggestionOpen.value = false
   submittedQuery.value = search.value.trim()
   loadCompanies()
 }
+
+function updateSuggestionInput(event) {
+  suggestionQuery.value = event.target.value
+  suggestionOpen.value = true
+  clearResults()
+}
+
+function openSuggestions(event) {
+  suggestionQuery.value = event.target.value
+  suggestionOpen.value = true
+}
+
+function chooseSuggestion(company) {
+  window.location.assign(`/companies/${company.id}`)
+}
+
+function handleSuggestionKeys(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Escape' && suggestionOpen.value) {
+    event.preventDefault()
+    suggestionOpen.value = false
+  } else if (event.key === 'ArrowDown' && !suggestionOpen.value && suggestionQuery.value.trim()) {
+    event.preventDefault()
+    suggestionOpen.value = true
+  } else if (showSuggestions.value && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault()
+    const last = suggestions.value.length - 1
+    if (event.key === 'ArrowDown') {
+      activeSuggestion.value = activeSuggestion.value === last ? 0 : activeSuggestion.value + 1
+    } else {
+      activeSuggestion.value = activeSuggestion.value <= 0 ? last : activeSuggestion.value - 1
+    }
+  } else if (event.key === 'Enter' && showSuggestions.value && activeSuggestion.value >= 0) {
+    event.preventDefault()
+    chooseSuggestion(suggestions.value[activeSuggestion.value])
+  }
+}
+
+watch([suggestionQuery, suggestionOpen], ([query, open], _, onCleanup) => {
+  suggestions.value = []
+  activeSuggestion.value = -1
+  if (!open || !query.trim()) return
+  const request = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const params = new URLSearchParams({ q: query.trim() })
+      const result = await apiRequest(`/api/companies/suggestions/?${params}`, { signal: request.signal })
+      if (!request.signal.aborted) suggestions.value = result.results
+    } catch {
+      // The regular search remains available when suggestions are unavailable.
+    }
+  }, 180)
+  onCleanup(() => {
+    clearTimeout(timer)
+    request.abort()
+  })
+})
 
 watch([industry, year], () => loadCompanies())
 onMounted(() => loadCompanies(page.value))
@@ -102,22 +165,40 @@ onBeforeUnmount(() => controller?.abort())
           </div>
           <p>공시 기반으로 기업을 검색하고, 유사기업 분석과 신사업 인사이트를 확인하세요.</p>
         </div>
+        <div class="search-with-suggestions">
         <form class="search-form" role="search" @submit.prevent="submitSearch">
           <span class="search-icon" aria-hidden="true"></span>
           <input
             v-model="search"
             type="search"
             aria-label="기업명 또는 종목코드"
-            placeholder="기업명 또는 종목코드를 입력하세요."
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="company-suggestions"
+            :aria-expanded="showSuggestions"
+            :aria-activedescendant="showSuggestions && activeSuggestion >= 0 ? `company-suggestion-${activeSuggestion}` : undefined"
+            autocomplete="off"
+            placeholder="기업명, 초성 또는 종목코드를 입력하세요."
             maxlength="100"
             required
-            @input="clearResults"
+            @input="updateSuggestionInput"
+            @focus="openSuggestions"
+            @blur="suggestionOpen = false"
+            @keydown="handleSuggestionKeys"
           />
           <button type="submit" :disabled="!search.trim()">검색</button>
         </form>
+        <ul v-show="showSuggestions" id="company-suggestions" class="company-suggestions" role="listbox" aria-label="추천 기업">
+          <li v-for="(company, index) in suggestions" :id="`company-suggestion-${index}`" :key="company.id" role="option"
+            :aria-selected="activeSuggestion === index" @mousedown.prevent @click="chooseSuggestion(company)">
+            <strong>{{ company.name }}</strong>
+            <span>{{ company.stock_code || company.corp_code }}</span>
+          </li>
+        </ul>
+        </div>
         <details class="search-guide">
           <summary aria-controls="search-guide-description">검색 가이드</summary>
-          <p id="search-guide-description" class="search-guide-description">기업명·종목코드·DART 고유번호로 검색하세요. 현재 DB에 수집된 기업만 표시합니다. 예: 현대자동차, 005380</p>
+          <p id="search-guide-description" class="search-guide-description">기업명·한글 초성·종목코드·DART 고유번호로 검색하세요. 예: 삼성전자, ㅅㅅㅈㅈ, 005930</p>
         </details>
         <p class="public-guide">공개 기업 정보와 사업보고서는 로그인 없이 볼 수 있어요.</p>
       </div>
@@ -191,6 +272,11 @@ onBeforeUnmount(() => controller?.abort())
 </template>
 
 <style scoped>
+.search-with-suggestions { position: relative; }
+.company-suggestions { position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 5; list-style: none; margin: 0; padding: 6px; border: 1px solid #c7d6e9; border-radius: 12px; background: white; color: #101c35; box-shadow: 0 12px 24px #0b1f462e; }
+.company-suggestions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; border-radius: 7px; cursor: pointer; }
+.company-suggestions li:hover, .company-suggestions li[aria-selected="true"] { background: #eaf2ff; color: #153b70; }
+.company-suggestions span { color: #475569; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .pagination { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 24px; }
 .company-page {
   min-height: calc(100vh - var(--header-height));

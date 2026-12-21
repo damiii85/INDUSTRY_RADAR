@@ -15,6 +15,10 @@ class CompanyQuerySerializer(StrictSerializer):
     page_size = serializers.IntegerField(min_value=1, max_value=50, default=20)
 
 
+class CompanySuggestionQuerySerializer(StrictSerializer):
+    q = serializers.CharField(max_length=100)
+
+
 class CompanySerializer(serializers.ModelSerializer):
     analysis_status = serializers.SerializerMethodField()
     available_years = serializers.SerializerMethodField()

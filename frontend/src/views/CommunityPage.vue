@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { apiRequest } from '../api'
 import { auth, authenticatedRequest } from '../auth'
+import DartCompanySearch from '../components/DartCompanySearch.vue'
 
 const props = defineProps({
   postId: Number,
@@ -14,8 +15,6 @@ const base = '/api/radar/'
 const post = ref(null)
 const posts = ref([])
 const comments = ref([])
-const companies = ref([])
-const companyQuery = ref('')
 const params = new URLSearchParams(window.location.search)
 const query = ref(params.get('q')?.slice(0, 100) ?? '')
 const searchBy = ref(params.get('search_by') === 'body' ? 'body' : 'title')
@@ -29,11 +28,12 @@ const loading = ref(true)
 const locationSearch = ref(window.location.search)
 const missing = ref(false)
 const error = ref('')
-const companyError = ref('')
 const busy = ref(false)
 const editComment = ref(null)
 const commentBody = ref('')
 const commentDraft = ref('')
+const deleteDialog = ref(null)
+const deleteTarget = ref(null)
 const draft = ref({ title: '', body: '', companyId: '', companyName: '' })
 const editor = props.writing || props.editing
 const canEdit = computed(() => post.value && owns(post.value))
@@ -57,14 +57,9 @@ function communityRequest(path, options = {}) {
 const day = (date) => dateFormat.format(new Date(date))
 document.title = '커뮤니티 | Industry Radar'
 
-async function loadCompanies() {
-  companyError.value = ''
-  try {
-    const q = new URLSearchParams({ q: companyQuery.value.trim() })
-    companies.value = (await communityRequest(`${base}post-companies/?${q}`)).results
-  } catch (err) {
-    companyError.value = err.message
-  }
+function selectCompany(company = null) {
+  draft.value.companyId = company?.id ?? ''
+  draft.value.companyName = company?.name ?? ''
 }
 
 async function loadPosts(updateUrl = true, requestedPage = page.value) {
@@ -113,13 +108,10 @@ onMounted(async () => {
       if (props.editing && canEdit.value) {
         const { title, body, company_id, company_name } = post.value
         draft.value = { title, body, companyId: company_id ?? '', companyName: company_name }
-        await loadCompanies()
       } else if (!editor) {
         await loadComments()
       }
-    } else if (props.writing) {
-      if (currentUser.value) await loadCompanies()
-    } else {
+    } else if (!props.writing) {
       await loadPosts(false)
     }
   } catch (err) {
@@ -151,12 +143,22 @@ function savePost() {
   })
 }
 
-function removePost() {
-  if (!window.confirm('게시글을 삭제할까요?')) return
-  run(async () => {
-    await communityRequest(postPath(props.postId), { method: 'DELETE' })
-    window.location.assign(listHref)
-  })
+function closeActionMenu(menu, restoreFocus = false) {
+  if (!menu.open) return
+  menu.open = false
+  if (restoreFocus) menu.querySelector('summary')?.focus({ preventScroll: true })
+}
+
+function dismissActionMenu(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) closeActionMenu(event.currentTarget)
+}
+
+function requestDelete(event, comment = null) {
+  const menu = event.currentTarget.closest('details')
+  if (menu) closeActionMenu(menu, true)
+  error.value = ''
+  deleteTarget.value = { commentId: comment?.id, label: comment ? '댓글' : '게시글' }
+  deleteDialog.value.showModal()
 }
 
 function submitCommentOnEnter(event) {
@@ -182,13 +184,25 @@ function saveComment(comment = null) {
   })
 }
 
-function removeComment(comment) {
-  if (!window.confirm('댓글을 삭제할까요?')) return
+function confirmDelete() {
+  if (!deleteTarget.value) return
+  const { commentId } = deleteTarget.value
   run(async () => {
-    await communityRequest(commentPath(comment.id), { method: 'DELETE' })
+    if (commentId === undefined) {
+      await communityRequest(postPath(props.postId), { method: 'DELETE' })
+      deleteDialog.value.close()
+      window.location.assign(listHref)
+      return
+    }
+    await communityRequest(commentPath(commentId), { method: 'DELETE' })
     if (comments.value.length === 1 && commentPage.value > 1) commentPage.value -= 1
-    if (editComment.value === comment.id) editComment.value = null
-    await loadComments()
+    if (editComment.value === commentId) editComment.value = null
+    try {
+      await loadComments()
+    } finally {
+      deleteDialog.value.close()
+      document.getElementById('comments-title')?.focus({ preventScroll: true })
+    }
   })
 }
 
@@ -209,10 +223,9 @@ function toggleLike(item, path) {
       </div>
     </header>
 
-    <div class="content body" :aria-busy="loading">
+    <div class="content body" :class="{ 'detail-column': postId !== undefined && !editor }" :aria-busy="loading">
       <p v-if="loading" class="muted" role="status">불러오는 중이에요.</p>
       <p v-if="error" class="notice" role="alert">{{ error }}</p>
-      <p v-if="companyError" class="notice" role="status">기업 목록을 불러오지 못했어요. {{ companyError }}</p>
       <template v-if="!loading">
         <template v-if="missing">
           <a class="back" :href="listHref">← 글 목록</a>
@@ -223,45 +236,43 @@ function toggleLike(item, path) {
           <h1>{{ editing ? '글 수정' : '글 작성' }}</h1>
           <p v-if="!currentUser" class="muted">이 기능을 사용하려면 <a :href="loginHref">로그인</a>해 주세요.</p>
           <p v-else-if="editing && !canEdit" class="muted">작성자만 게시글을 수정할 수 있어요.</p>
-          <form v-else class="editor" @submit.prevent="savePost">
-            <label>연결 기업 <span class="muted">(선택)</span>
-              <select v-model="draft.companyId">
-                <option value="">기업 선택 안 함</option>
-                <option v-if="draft.companyId && !companies.some(({ id }) => id === draft.companyId)" :value="draft.companyId">
-                  {{ draft.companyName ?? '선택한 기업' }}
-                </option>
-                <option v-for="company in companies" :key="company.id" :value="company.id">{{ company.name }}</option>
-              </select>
-            </label>
-            <div class="actions">
-              <input v-model="companyQuery" maxlength="100" placeholder="연결할 기업명 또는 종목코드" aria-label="연결할 기업 검색어" @keydown.enter.prevent="loadCompanies" />
-              <button type="button" @click="loadCompanies">기업 찾기</button>
-            </div>
-            <label>제목 <input v-model="draft.title" maxlength="200" required /></label>
-            <label>본문 <textarea v-model="draft.body" rows="8" maxlength="10000" required></textarea></label>
-            <div class="actions">
-              <button class="primary" type="submit" :disabled="busy">{{ editing ? '수정 저장' : '게시하기' }}</button>
-              <a :href="editing ? `/insights/${postId}` : '/insights'">취소</a>
-            </div>
-          </form>
+          <template v-else>
+            <section class="company-picker" aria-label="게시글 연결 기업">
+              <DartCompanySearch input-id="community-company-search" label="연결 기업 (선택)"
+                action-label="연결" :selected-id="draft.companyId || undefined" :disabled="busy" @select="selectCompany" />
+              <p v-if="!draft.companyId" class="muted">기업명, 초성 또는 종목코드로 찾을 수 있어요.</p>
+              <div v-else class="company-selection" aria-live="polite">
+                <strong>{{ draft.companyName || '선택한 기업' }}</strong>
+                <button type="button" :disabled="busy" @click="selectCompany()">연결 해제</button>
+              </div>
+            </section>
+            <form class="editor" @submit.prevent="savePost">
+              <label>제목 <input v-model="draft.title" maxlength="200" required /></label>
+              <label>본문 <textarea v-model="draft.body" rows="8" maxlength="10000" required></textarea></label>
+              <div class="actions">
+                <button class="primary" type="submit" :disabled="busy">{{ editing ? '수정 저장' : '게시하기' }}</button>
+                <a :href="editing ? `/insights/${postId}` : '/insights'">취소</a>
+              </div>
+            </form>
+          </template>
         </template>
 
         <template v-else-if="postId !== undefined">
           <a class="back post-back" :href="listHref">&lt; 돌아가기</a>
-          <template v-if="post">
-            <article class="post">
+          <div v-if="post" class="post-thread">
+            <article class="post" aria-labelledby="post-title">
               <p v-if="post.company_name" class="company-label">{{ post.company_name }}</p>
-              <h1>{{ post.title }}</h1>
+              <h1 id="post-title">{{ post.title }}</h1>
               <div class="post-byline">
                 <p class="muted metadata">익명 · <time :datetime="post.created_at">{{ day(post.created_at) }}</time></p>
                 <div v-if="canEdit" class="post-management">
-                  <a class="post-action" :href="`/insights/${post.id}/edit`">수정</a>
+                  <a :href="`/insights/${post.id}/edit`">수정</a>
                   <span aria-hidden="true">|</span>
-                  <button class="post-action post-delete" type="button" :disabled="busy" @click="removePost">삭제</button>
+                  <button type="button" :disabled="busy" @click="requestDelete($event)">삭제</button>
                 </div>
               </div>
               <p class="post-text">{{ post.body }}</p>
-              <div class="post-actions">
+              <div class="post-actions" role="group" aria-label="게시글 반응">
                 <button
                   v-if="currentUser"
                   class="post-action"
@@ -282,19 +293,16 @@ function toggleLike(item, path) {
                   </svg>
                   <span>좋아요 {{ post.like_count }}</span>
                 </a>
+                <a class="post-action" href="#comments-title" :aria-label="`댓글 ${commentInfo.count}개 보기`">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-2.8-.5L5 20l1.5-4.3A7.5 7.5 0 1 1 20 11.5Z" />
+                  </svg>
+                  <span>댓글 {{ commentInfo.count }}</span>
+                </a>
               </div>
             </article>
             <section class="comments" aria-labelledby="comments-title">
-              <h2 id="comments-title">댓글 {{ commentInfo.count }}</h2>
-              <form v-if="currentUser" class="comment-compose" @submit.prevent="saveComment()">
-                <div class="comment-compose-field">
-                  <div class="comment-compose-measure" aria-hidden="true">{{ commentBody + ' ' }}</div>
-                  <textarea v-model="commentBody" aria-label="댓글 작성" placeholder="댓글을 입력하세요." rows="2" maxlength="2000" required @keydown.enter="submitCommentOnEnter"></textarea>
-                </div>
-                <button class="primary" type="submit" :disabled="busy || !commentBody.trim()">등록</button>
-                <small class="muted">댓글은 익명으로 등록됩니다.</small>
-              </form>
-              <p v-else class="muted login-notice">댓글을 작성하려면 <a :href="loginHref">로그인</a>해 주세요.</p>
+              <h2 id="comments-title" tabindex="-1">댓글 {{ commentInfo.count }}</h2>
               <ul v-if="comments.length" class="comment-list">
                 <li v-for="comment in comments" :key="comment.id">
                   <div class="comment-header">
@@ -315,14 +323,13 @@ function toggleLike(item, path) {
                   </svg>
                         <span>{{ comment.like_count }}</span>
                       </a>
-                      <template v-if="owns(comment)">
-                        <button class="post-action" type="button" :disabled="busy" @click="editComment = comment.id; commentDraft = comment.body">수정</button>
-                        <button class="post-action post-delete" type="button" aria-label="댓글 삭제" title="삭제" :disabled="busy" @click="removeComment(comment)">
-                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
-                    </svg>
-                        </button>
-                      </template>
+                      <details v-if="owns(comment)" class="item-menu" @focusout="dismissActionMenu" @keydown.esc.stop="closeActionMenu($event.currentTarget, true)">
+                        <summary aria-label="댓글 더보기"><span aria-hidden="true">⋮</span></summary>
+                        <div class="item-menu-panel">
+                          <button type="button" :disabled="busy" @click="editComment = comment.id; commentDraft = comment.body">수정</button>
+                          <button class="delete-option" type="button" :disabled="busy" @click="requestDelete($event, comment)">삭제</button>
+                        </div>
+                      </details>
                     </div>
                   </div>
                   <form v-if="editComment === comment.id" class="editor" @submit.prevent="saveComment(comment)">
@@ -341,8 +348,17 @@ function toggleLike(item, path) {
                 <span>{{ commentPage }}페이지</span>
                 <button type="button" :disabled="busy || !commentInfo.next" @click="run(() => loadComments(commentPage + 1))">다음 댓글</button>
               </div>
+              <form v-if="currentUser" class="comment-compose" @submit.prevent="saveComment()">
+                <div class="comment-compose-field">
+                  <div class="comment-compose-measure" aria-hidden="true">{{ commentBody + ' ' }}</div>
+                  <textarea v-model="commentBody" aria-label="댓글 작성" placeholder="댓글을 입력하세요." rows="2" maxlength="2000" required @keydown.enter="submitCommentOnEnter"></textarea>
+                </div>
+                <button class="primary" type="submit" :disabled="busy || !commentBody.trim()">등록</button>
+                <small class="muted">댓글은 익명으로 등록됩니다.</small>
+              </form>
+              <p v-else class="muted login-notice">댓글을 작성하려면 <a :href="loginHref">로그인</a>해 주세요.</p>
             </section>
-          </template>
+          </div>
         </template>
 
         <template v-else>
@@ -369,10 +385,12 @@ function toggleLike(item, path) {
             <li v-for="item in posts" :key="item.id">
               <a :href="`/insights/${item.id}${locationSearch}`">
                 <span class="company-label">{{ item.company_name ?? '일반' }}</span>
-                <h2>{{ item.title }}</h2>
-                <p class="excerpt">{{ item.body }}</p>
+                <div class="post-list-summary">
+                  <h2>{{ item.title }}</h2>
+                  <p class="excerpt">{{ item.body }}</p>
+                </div>
                 <div class="post-list-stats">
-                  <span class="post-list-likes" :aria-label="`좋아요 ${item.like_count}개`">
+                  <span class="post-list-likes" :class="{ 'is-liked': item.liked }" :aria-label="`좋아요 ${item.like_count}개`">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 4.2-8.8 9.4-8.8 9.4S3.2 12.8 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z" /></svg>
                     {{ item.like_count }}
                   </span>
@@ -396,6 +414,16 @@ function toggleLike(item, path) {
         </template>
       </template>
     </div>
+    <dialog ref="deleteDialog" class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
+      @cancel="busy && $event.preventDefault()" @close="!deleteDialog.open && (deleteTarget = null)">
+      <h2 id="delete-title">{{ deleteTarget?.label }}을 삭제하시겠어요?</h2>
+      <p id="delete-description">삭제한 내용은 되돌릴 수 없어요.</p>
+      <p v-if="error" class="notice" role="alert">{{ error }}</p>
+      <div class="delete-dialog-actions">
+        <button type="button" autofocus :disabled="busy" @click="deleteDialog.close()">취소</button>
+        <button class="confirm-delete" type="button" :disabled="busy" @click="confirmDelete">{{ busy ? '삭제 중…' : '삭제' }}</button>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -409,6 +437,7 @@ function toggleLike(item, path) {
 }
 .intro p { max-width: 36ch; color: #d5e2f8; margin: 14px 0 0; line-height: 1.6; word-break: keep-all; }
 .body { padding-block: 28px 64px; }
+.detail-column { max-width: 780px; }
 h1, h2 { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: clamp(28px, 4vw, 42px); }
 h2 { font-size: 20px; }
@@ -416,7 +445,8 @@ a { color: #1d4ed8; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 .muted { color: #52647b; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.post-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.post-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; border-top: 1px solid #dce5f1; padding-top: 6px; }
+.post-actions > :last-child { border-inline-start: 1px solid #dce5f1; }
 .post-action {
   display: inline-flex;
   align-items: center;
@@ -433,9 +463,8 @@ a { color: #1d4ed8; }
   cursor: pointer;
 }
 .post-action svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.post-delete { justify-content: center; }
 .post-action:hover { color: #1d4ed8; }
-.post-action[aria-pressed='true'], .post-delete:hover { color: #b42346; }
+.post-action[aria-pressed='true'] { color: #1d4ed8; }
 .toolbar {
   display: grid;
   gap: 10px;
@@ -470,11 +499,11 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
 .count { margin: 24px 0 10px; font-size: 14px; }
 .post-list, .comment-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid #e2e8f0; }
 .post-list li, .comment-list li { border-bottom: 1px solid #e2e8f0; }
-.post-list a { display: block; padding: 18px 12px; color: inherit; text-decoration: none; }
+.post-list a { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; row-gap: 12px; padding: 18px 12px; color: inherit; text-decoration: none; }
 .post-list .company-label {
   box-sizing: border-box;
   max-width: 100%;
-  margin: 0 0 7px;
+  margin: 0;
   padding: 3px 8px;
   border-radius: 5px;
   background: #edf3fc;
@@ -484,10 +513,12 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
   font-size: 12px;
 }
 .post-list h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
+.post-list-summary { justify-self: stretch; min-width: 0; }
 .post-list-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: #52647b; font-size: 12px; }
 .post-list-stats span { display: inline-flex; align-items: center; gap: 4px; }
 .post-list-stats svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
-.post-list-stats .post-list-likes { color: #b42346; }
+.post-list-stats .post-list-likes.is-liked { color: #1d4ed8; }
+.post-list-stats .post-list-likes.is-liked svg { fill: currentColor; }
 .post-list-stats .post-list-comments { color: #146c75; }
 .post-list a:hover { background: #f4f7fb; }
 .company-label { display: inline-block; margin-bottom: 8px; color: #1d4ed8; font-size: 14px; font-weight: 600; }
@@ -495,7 +526,7 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  margin: 5px 0 10px;
+  margin: 4px 0 0;
   overflow: hidden;
   overflow-wrap: anywhere;
   color: #52647b;
@@ -505,10 +536,13 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
 .metadata { font-size: 14px; }
 .back { display: inline-block; margin-bottom: 22px; }
 .post-back { font-weight: 700; text-decoration: none; }
-.post, .comments, .editor, .preview { max-width: 780px; }
+.post, .comments, .editor, .preview, .company-picker { max-width: 780px; }
+.company-picker { margin-top: 24px; }
+.company-selection { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; background: #edf4ff; border: 1px solid #cdddf1; border-radius: 8px; }
+.company-selection button { padding: 6px 10px; border: 1px solid #c3d1e3; border-radius: 6px; background: white; color: #153b70; font: inherit; cursor: pointer; }
 .post-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
 .post > .post-text { margin-block: 16px 20px; }
-.post-byline, .post-management, .comment-byline { display: flex; align-items: center; gap: 8px; }
+.post-byline, .comment-byline { display: flex; align-items: center; gap: 8px; }
 .post-byline {
   justify-content: space-between;
   flex-wrap: wrap;
@@ -516,13 +550,30 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
   border-bottom: 1px solid #dce5f1;
 }
 .post-byline .metadata { margin: 0; }
-.post-management { color: #52647b; font-size: 12px; }
-.post-management .post-action { min-height: 28px; font-size: 13px; }
-.post-actions .post-action { padding-inline: 9px; border: 1px solid #cbd5e1; border-radius: 5px; }
-.comments { padding-top: 12px; border-top: 1px solid #dce5f1; }
-.comments h2 { margin: 0 0 10px; font-size: 17px; }
-.comments h2 { margin-bottom: 14px; }
-.comment-list li { padding-block: 16px 0; }
+.post-management { display: flex; align-items: center; gap: 8px; color: #52647b; font-size: .875rem; }
+.post-management :is(a, button) { padding: 4px 2px; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+.post-management a:hover { color: #1d4ed8; }
+.post-management button:hover { color: #a52541; }
+.post-actions .post-action, .comment-actions .post-action { min-height: 40px; padding-inline: 4px; font-variant-numeric: tabular-nums; }
+.post-actions .post-action { justify-content: center; min-height: 44px; gap: 7px; font-weight: 600; }
+.item-menu { position: relative; }
+.item-menu summary { display: grid; width: 36px; height: 40px; place-items: center; color: #52647b; font-size: 1.5rem; cursor: pointer; list-style: none; }
+.item-menu summary::-webkit-details-marker { display: none; }
+.item-menu[open] summary, .item-menu summary:hover { color: #1d4ed8; }
+.item-menu-panel { position: absolute; z-index: 2; inset: calc(100% + 6px) 0 auto auto; min-width: 112px; padding: 4px; border: 1px solid #d5e1ef; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px #0b1f4626; }
+.item-menu-panel :is(a, button) { display: block; box-sizing: border-box; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: #173555; font: inherit; font-size: .875rem; text-decoration: none; text-align: start; cursor: pointer; }
+.item-menu-panel :is(a, button):hover { background: #edf4ff; }
+.item-menu-panel .delete-option { color: #a52541; }
+.delete-dialog { box-sizing: border-box; width: min(420px, calc(100% - 32px)); margin: auto; padding: 24px; border: 1px solid #d5e1ef; border-radius: 16px; background: #fff; color: #101c35; box-shadow: 0 20px 60px #0b1f4633; }
+.delete-dialog::backdrop { background: #0b1f4680; }
+.delete-dialog p { color: #52647b; }
+.delete-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.delete-dialog-actions button { min-height: 42px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #173555; font: inherit; font-weight: 600; cursor: pointer; }
+.delete-dialog-actions .confirm-delete { border-color: #153b70; background: #153b70; color: #fff; }
+.post-thread { box-sizing: border-box; padding: clamp(16px, 3vw, 28px); border: 1px solid #dce5f1; border-radius: 14px; background: #fff; }
+.comments { margin-top: 6px; padding-top: 18px; border-top: 1px solid #dce5f1; }
+.comments h2 { margin: 0 0 14px; font-size: 17px; }
+#comments-title { scroll-margin-top: calc(var(--header-height) + 18px); }
 .comment-list time { margin-inline-start: 10px; font-size: 13px; }
 .login-notice, .preview { margin-top: 20px; padding: 16px; background: #f4f7fb; border-radius: 7px; }
 .editor { display: grid; gap: 18px; margin-top: 24px; }
@@ -536,8 +587,6 @@ button:disabled { opacity: 0.55; cursor: default; }
 .comment-header, .comment-actions { display: flex; align-items: center; }
 .comment-header { justify-content: space-between; gap: 8px; font-size: 13px; }
 .comment-actions { gap: 8px; }
-.comment-actions .post-action { min-width: 24px; min-height: 28px; font-size: 12px; }
-.comment-actions svg { width: 16px; height: 16px; }
 .comment-body { margin: 2px 0 5px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment-time { color: #52647b; font-size: 12px; }
 .comment-compose {
@@ -545,7 +594,7 @@ button:disabled { opacity: 0.55; cursor: default; }
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 6px 8px;
-  margin-bottom: 12px;
+  margin-top: 18px;
   font-size: 13px;
 }
 .comment-compose-field {

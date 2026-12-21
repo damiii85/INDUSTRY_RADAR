@@ -16,12 +16,22 @@ const technologyTerms = computed(() => {
 const number = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(Number(value)) : '확인 불가'
 const fetched = value => new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' }).format(new Date(value))
 function sparkline(points) {
-  if (points.length < 2 || points.some((point, i) => i && point.year !== points[i - 1].year + 1)) return ''
+  if (points.length < 2 || points.some((point, i) => i && point.year !== points[i - 1].year + 1)) return null
   const values = points.map(point => Number(point.value))
-  const low = Math.min(...values)
-  const span = Math.max(...values) - low || 1
-  return values.map((value, i) => `${10 + i * 220 / (values.length - 1)},${60 - (value - low) / span * 50}`).join(' ')
+  if (values.some(value => !Number.isFinite(value))) return null
+  const hasIndexBase = points.every(point => point.unit?.normalize('NFKC').replace(/\s+/g, '') === '2020=100')
+  const scaleValues = hasIndexBase ? [...values, 100] : values
+  const low = Math.min(...scaleValues)
+  const span = Math.max(...scaleValues) - low || 1
+  const y = value => 60 - (value - low) / span * 50
+  return {
+    points: values.map((value, i) => `${10 + i * 220 / (values.length - 1)},${y(value)}`).join(' '),
+    baseline: hasIndexBase ? y(100) : null,
+  }
 }
+const industryCharts = computed(() => new Map((data.value?.statistics || []).map(({ data: series }) => [
+  series.scope, series.comparison_status === 'same_series' ? sparkline(series.points) : null,
+])))
 async function load() {
   const current = ++sequence
   controller?.abort()
@@ -45,10 +55,9 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
 <template>
   <section class="research" aria-labelledby="research-title">
     <header class="section-header">
-      <div class="heading-copy"><span class="section-number">02</span><div><h2 id="research-title">특허·산업 근거</h2><p class="section-description">공개 특허 후보와 산업 흐름을 참고 자료로 살펴보세요.</p></div></div>
+      <h2 id="research-title">특허·산업 근거</h2>
       <button :disabled="loading" @click="load">저장된 근거 새로고침</button>
     </header>
-    <p>공시에서 사업화·매출을 확인하고, 특허에서 기술을, 통계에서 산업 흐름을 함께 살펴보세요.</p>
     <p class="scope-note">아래는 현시점에 수집한 참고 자료입니다. 위에서 선택한 과거 공시 연도의 정보로 간주하지 않습니다.</p>
     <p v-if="loading" role="status">기술·시장 근거를 불러오고 있습니다.</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
@@ -81,11 +90,14 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
           <p>{{ snapshot.data.points.at(-1).year }}년 공표 자료 · 기업 매출과 별도</p>
           <p v-if="snapshot.data.latest_yoy_percent !== null" class="trend">전년 대비 {{ Number(snapshot.data.latest_yoy_percent) > 0 ? '+' : '' }}{{ snapshot.data.latest_yoy_percent }}% <span>같은 산업지표 기준</span></p>
           <p v-else class="scope-note">분류·비교 조건을 추가 검토하고 있어 성장률을 표시하지 않습니다.</p>
-          <figure v-if="snapshot.data.comparison_status === 'same_series' && sparkline(snapshot.data.points)" class="sparkline">
-            <svg viewBox="0 0 240 70" role="img" aria-label="연도별 산업지수 흐름. 정확한 값은 아래 표에서 확인할 수 있습니다."><polyline :points="sparkline(snapshot.data.points)" fill="none" stroke="#446cad" stroke-width="2.5" /></svg>
-            <figcaption>{{ snapshot.data.points[0].year }} → {{ snapshot.data.points.at(-1).year }} · 같은 기준의 지수 흐름</figcaption>
+          <figure v-if="industryCharts.get(snapshot.data.scope)" class="sparkline">
+            <svg viewBox="0 0 240 70" role="img" aria-label="연도별 산업지표 추이">
+              <line v-if="industryCharts.get(snapshot.data.scope).baseline !== null" x1="10" x2="230" :y1="industryCharts.get(snapshot.data.scope).baseline" :y2="industryCharts.get(snapshot.data.scope).baseline" stroke="#8799ae" stroke-dasharray="4 3" />
+              <polyline :points="industryCharts.get(snapshot.data.scope).points" fill="none" stroke="#446cad" stroke-width="2.5" />
+            </svg>
+            <figcaption>{{ snapshot.data.points[0].year }}–{{ snapshot.data.points.at(-1).year }}년<span v-if="industryCharts.get(snapshot.data.scope).baseline !== null"> · 점선 2020=100</span></figcaption>
           </figure>
-          <div class="series-scroll"><table><caption>연도별 공표값 · 최신순</caption><thead><tr><th>연도</th><th>값</th></tr></thead><tbody><tr v-for="point in [...snapshot.data.points].reverse()" :key="point.year"><th>{{ point.year }}</th><td>{{ number(point.value) }}</td></tr></tbody></table></div>
+          <details><summary>연도별 공표값</summary><div class="series-scroll"><table><thead><tr><th>연도</th><th>값</th></tr></thead><tbody><tr v-for="point in [...snapshot.data.points].reverse()" :key="point.year"><th>{{ point.year }}</th><td>{{ number(point.value) }}</td></tr></tbody></table></div></details>
           <p v-for="note in snapshot.data.limitations" :key="note" class="small">{{ note }}</p>
           <a :href="snapshot.data.source_url" target="_blank" rel="noopener noreferrer">공식 통계표 · {{ snapshot.data.table_id }}</a>
           <p class="small">수집일: {{ fetched(snapshot.collected_at) }}</p>
@@ -100,10 +112,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
 <style scoped>
 .research { padding: 24px; margin: 24px 0; background: #f5f8ff; border: 1px solid #dbe4f4; border-radius: 16px; }
 .section-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-.heading-copy { display: flex; gap: 14px; align-items: flex-start; }
-.section-number { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: #edf3fb; color: #446b9c; font-size: 13px; font-weight: 700; }
-.heading-copy h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
-.section-description { margin: 8px 0 0; font-size: 14px; color: #64748b; line-height: 1.7; }
+.section-header h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
 h2, h3 { margin: 8px 0 12px; }
 .eyebrow { color: #476a9f; font-size: .8rem; font-weight: 700; margin: 0; }
 .evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

@@ -32,6 +32,19 @@ const hasCalculatedShare = row => row.segments.some(segment => segment.calculate
 const isApproximate = row => row.segments.some(segment => segment.amount_precision === 'approximate')
 const includesInternalSales = row => row.classification_basis === 'business-segments-including-internal-transactions'
 const sourceQuotes = row => [...new Set(row.segments.flatMap(segment => segment.evidence || []).map(proof => proof.quote))]
+const chartRows = computed(() => {
+  const latest = rows.value.find(row => row.period_kind === 'annual')
+  if (!latest) return []
+  const fields = ['period_kind', 'accounting_scope', 'accounting_basis', 'classification_basis', 'currency', 'unit_multiplier']
+  const compatible = rows.value.filter(row =>
+    fields.every(field => row[field] === latest[field]) &&
+    row.period_start.slice(5) === latest.period_start.slice(5) &&
+    row.period_end.slice(5) === latest.period_end.slice(5) &&
+    row.segments.length && row.segments.every(segment => Number(segment.revenue) >= 0)
+  )
+  return compatible.slice(0, 2)
+})
+const chartMax = computed(() => Math.max(0, ...chartRows.value.flatMap(row => row.segments.map(segment => Number(segment.revenue)))))
 
 async function load() {
   const current = ++requestId
@@ -56,7 +69,6 @@ onBeforeUnmount(() => { ++requestId; controller?.abort() })
 <template>
   <section class="revenue" aria-labelledby="revenue-heading">
     <header class="revenue-header">
-      <span class="section-number">01</span>
       <div><h2 id="revenue-heading">매출 구조</h2><p>어떤 사업에서 매출이 발생했는지, 확인된 공시 수치로 살펴보세요.</p></div>
     </header>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -74,6 +86,23 @@ onBeforeUnmount(() => { ++requestId; controller?.abort() })
         <p v-if="reportYear && !hasSelectedYear">선택한 {{ reportYear }}년 사업보고서와 별도로, 검증된 {{ availableYears.join('·') }}년 매출 자료를 보여드려요.</p>
         <p v-else>{{ availableYears.join('·') }}년 자료를 최근 연도부터 보여드려요. 각 자료의 기간과 출처를 확인해 주세요.</p>
       </div>
+      <figure v-if="chartMax > 0" class="segment-chart">
+        <figcaption><strong>사업 부문별 공시 매출</strong> · {{ unit(chartRows[0]) }}<span v-if="includesInternalSales(chartRows[0])"> · 부문 간 내부거래 포함</span></figcaption>
+        <p v-if="chartRows.length > 1">두 연도에 같은 금액 눈금을 사용합니다. 부문 연결과 증감률은 아래 공시 상세에서 확인하세요.</p>
+        <div class="segment-panels">
+          <section v-for="(row, index) in chartRows" :key="row.id" :class="{ previous: index > 0 }">
+            <h3>{{ period(row) }} <small>{{ row.accounting_scope === 'consolidated' ? '연결' : '별도' }}</small></h3>
+            <ul>
+              <li v-for="segment in row.segments" :key="segment.label">
+                <div><span>{{ segment.label }}</span><strong>{{ segment.amount_precision === 'approximate' ? '약 ' : '' }}{{ number(segment.revenue) }}</strong></div>
+                <span class="segment-track" aria-hidden="true"><span :style="{ width: Number(segment.revenue) / chartMax * 100 + '%' }"></span></span>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </figure>
+      <details v-if="rows.length" class="revenue-details" :open="chartMax <= 0">
+      <summary>연도별 공시 금액·비중과 출처</summary>
       <article v-for="row in rows" :key="row.id">
         <div class="period-heading"><h3>{{ period(row) }}</h3><span>{{ row.accounting_scope === 'consolidated' ? '연결 기준 · 종속회사 포함' : '별도 기준 · 해당 법인' }}</span></div>
         <p class="unit-label">단위: {{ unit(row) }}<span v-if="isApproximate(row)"> · 반올림 공시값</span></p>
@@ -99,6 +128,7 @@ onBeforeUnmount(() => { ++requestId; controller?.abort() })
         <p v-for="item in comparison.segments" :key="item.comparable_key">{{ item.before_label }} → {{ item.after_label }}: {{ item.change_percent === null ? '증감률 계산 불가' : `${number(item.change_percent)}% 변화` }}</p>
       </article>
       <p v-if="data.comparisons.length" class="note">{{ data.warning }}</p>
+      </details>
     </template>
     <button v-if="error || (data && !data.results.length)" type="button" :disabled="loading" class="reload" @click="load">등록 자료 새로고침</button>
   </section>
@@ -107,7 +137,17 @@ onBeforeUnmount(() => { ++requestId; controller?.abort() })
 <style scoped>
 .revenue { margin: 24px 0 40px; padding: clamp(18px, 3vw, 28px); background: white; border: 1px solid #dbe3ef; border-radius: 14px; }
 .revenue-header { display: flex; align-items: flex-start; gap: 14px; }
-.section-number { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: #edf3fb; color: #446b9c; font-size: 13px; font-weight: 700; }
+.segment-chart { margin: 20px 0; padding: 18px; border-radius: 10px; background: #f4f7fb; }
+.segment-chart p, .segment-chart small { color: #475569; font-size: .85rem; }
+.segment-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; }
+.segment-panels ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.segment-panels li div { display: flex; justify-content: space-between; gap: 8px; font-size: .875rem; }
+.segment-track, .segment-track span { display: block; height: 10px; border-radius: 4px; }
+.segment-track { background: #e0e8f3; margin-top: 6px; }
+.segment-track span { background: #315d91; }
+.previous .segment-track span { background: #547985; }
+.revenue-details { margin-top: 16px; }
+.revenue-details > summary { cursor: pointer; font-weight: 600; }
 h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
 .revenue-header p { margin: 8px 0 0; color: #64748b; font-size: 14px; line-height: 1.7; }
 .empty-revenue { margin-top: 22px; padding: 22px; border: 1px dashed #d6e0ed; border-radius: 10px; background: #fafcfe; }

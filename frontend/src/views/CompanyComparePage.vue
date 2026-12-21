@@ -231,24 +231,27 @@ async function ask(change) {
 <template>
   <div class="compare-page" :class="{ embedded }">
     <header class="intro">
-      <component :is="embedded ? 'h3' : 'h1'">DART 기업 비교</component>
+      <component :is="embedded ? 'h2' : 'h1'">DART 기업 비교</component>
       <p>내 기업과 비교할 기업을 각각 검색하고, 같은 사업연도의 공시와 실적을 비교해 보세요.</p>
     </header>
 
     <div class="company-grid">
       <section class="picker-card" aria-labelledby="primary-company-title">
-        <h2 id="primary-company-title">내 DART 기업</h2>
-        <p v-if="loadingTarget" role="status">등록한 기업을 불러오고 있어요.</p>
+        <component :is="embedded ? 'h3' : 'h2'" id="primary-company-title">내 DART 기업</component>
+        <p v-if="!auth.ready || loadingTarget" role="status">등록한 기업을 불러오고 있어요.</p>
         <p v-if="targetError" role="status">{{ targetError }}</p>
         <div v-if="company" class="selection">
           <strong>{{ company.name }}</strong><span>{{ company.stock_code || company.corp_code }}</span>
           <button type="button" class="quiet-button" :disabled="strategyRunning" @click="choose('company', null)">변경</button>
         </div>
+        <p v-else-if="auth.ready && auth.user && !loadingTarget && !targetError" class="notice">
+          <a href="/mypage">마이페이지</a>에서 내 기업을 등록하면 기본으로 불러와요.
+        </p>
         <DartCompanySearch input-id="dart-primary-search" label="내 기업 검색"
-          action-label="내 기업으로 선택" reports-only :disabled="strategyRunning" :selected-id="company?.id" :excluded-id="peer?.id" @select="choose('company', $event)" />
+          action-label="내 기업으로 선택" reports-only :disabled="!auth.ready || loadingTarget || strategyRunning" :selected-id="company?.id" :excluded-id="peer?.id" @select="choose('company', $event)" />
       </section>
       <section class="picker-card" aria-labelledby="peer-company-title">
-        <h2 id="peer-company-title">비교할 DART 기업</h2>
+        <component :is="embedded ? 'h3' : 'h2'" id="peer-company-title">비교할 DART 기업</component>
         <div v-if="peer" class="selection">
           <strong>{{ peer.name }}</strong><span>{{ peer.stock_code || peer.corp_code }}</span>
           <button type="button" class="quiet-button" :disabled="strategyRunning" @click="choose('peer', null)">변경</button>
@@ -369,6 +372,8 @@ async function ask(change) {
 .compare-page { max-width: 1160px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(14px, 4vw, 32px) 64px; }
 .compare-page.embedded { padding: 12px 0; }
 .intro h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 2.7rem); }
+.intro h2 { margin: 0; font-size: clamp(1.45rem, 3vw, 1.85rem); }
+.picker-card :is(h2, h3) { margin: 0 0 14px; font-size: 1.25rem; }
 .intro p, .result-heading p { color: #475569; margin: 8px 0 0; }
 .company-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .intro + .company-grid { margin-top: 22px; }

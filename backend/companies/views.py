@@ -1,13 +1,16 @@
 from django.db.models import Q
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from common.pagination import PublicPagination
 
 from .models import Company
 from .serializers import (
     CompanyDetailSerializer, CompanyQuerySerializer, CompanySerializer,
+    CompanySuggestionQuerySerializer,
 )
-from .services import company_queryset
+from .services import company_queryset, rank_company_search
 
 
 class CompanyListView(ListAPIView):
@@ -26,10 +29,7 @@ class CompanyListView(ListAPIView):
                 businessreport__is_current=True, businessreport__is_withdrawn=False,
             ).distinct()
         if params['q']:
-            companies = companies.filter(
-                Q(name__icontains=params['q']) | Q(stock_code__icontains=params['q'])
-                | Q(corp_code=params['q']),
-            )
+            companies = rank_company_search(companies, params['q'])
         if params['supported_only']:
             companies = companies.filter(is_supported=True)
         if params['industry']:
@@ -56,6 +56,19 @@ class CompanyListView(ListAPIView):
             )),
         }
         return response
+
+
+class CompanySuggestionView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        query = CompanySuggestionQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        companies = rank_company_search(
+            Company.objects.all(), query.validated_data['q'], suggestions=True,
+        )
+        return Response({'results': list(companies.values('id', 'name', 'stock_code', 'corp_code')[:6])})
 
 
 class CompanyDetailView(RetrieveAPIView):

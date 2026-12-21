@@ -65,6 +65,30 @@ class PublicCompanyAPITests(TestCase):
         self.assertEqual(self.client.get('/api/companies/', {'industry': '303', 'year': 2024}).data['count'], 1)
         self.assertEqual(self.client.get('/api/companies/', {'supported_only': True}).data['results'][0]['id'], self.other.pk)
 
+    def test_suggestions_rank_initials_and_exact_codes(self):
+        Company.objects.create(corp_code='00000001', name='한국검증기업')
+        for query in ('ㄱ', 'ㄱㅈ', 'ᄀᄌ', '검ㅈ'):
+            with self.subTest(query=query):
+                response = self.client.get('/api/companies/suggestions/', {'q': query})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data['results'][0]['id'], self.company.pk)
+        for query in ('012345', '00123456', '검기업'):
+            response = self.client.get('/api/companies/suggestions/', {'q': query})
+            self.assertEqual(response.data['results'][0]['id'], self.company.pk)
+        self.assertEqual(self.client.get('/api/companies/', {'q': 'ㄱㅈ'}).data['count'], 2)
+
+    def test_suggestions_prefer_name_match_then_reports_and_limit_rows(self):
+        exact = Company.objects.create(corp_code='00000001', name='검증')
+        Company.objects.create(corp_code='00000002', name='검증산업', stock_code='000001')
+        for index in range(3, 10):
+            Company.objects.create(corp_code=f'{index:08}', name=f'검증업체{index}')
+        response = self.client.get('/api/companies/suggestions/', {'q': '검증'})
+        results = response.data['results']
+        self.assertEqual(len(results), 6)
+        self.assertEqual([item['id'] for item in results[:2]], [exact.pk, self.company.pk])
+        self.assertEqual(set(results[0]), {'id', 'name', 'stock_code', 'corp_code'})
+        self.assertEqual(self.client.get('/api/companies/suggestions/').status_code, 400)
+
     def test_query_validation_and_pagination(self):
         for params in ({'q': 'x' * 101}, {'year': 'wrong'}, {'page': 0},
                        {'page_size': 51}, {'unknown': 'x'}):

@@ -34,8 +34,8 @@ const myPage = /^\/mypage\/?$/.test(window.location.pathname)
 <template>
   <header class="site-header" :class="{ 'light-header': light, 'search-header': companySection }">
     <div class="header-inner">
-      <a class="brand" href="/">
-        <img :src="logo" alt="INDUSTRY RADAR 홈" width="2172" height="724" />
+      <a class="brand" :href="isAuthenticated ? '/companies' : '/'">
+        <img :src="logo" :alt="isAuthenticated ? 'INDUSTRY RADAR 기업 검색' : 'INDUSTRY RADAR 홈'" width="2172" height="724" />
       </a>
 
       <nav class="account-links" aria-label="주 메뉴">
