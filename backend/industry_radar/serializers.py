@@ -63,11 +63,19 @@ class CommentOutput(serializers.Serializer):
 
 class PostOutput(CommentOutput):
     post_id = None
+    scrapped = serializers.BooleanField()
     view_count = serializers.IntegerField()
     comment_count = serializers.IntegerField()
     company_id = serializers.IntegerField(allow_null=True)
     company_name = serializers.CharField(source="company.name", default=None)
     title = serializers.CharField()
+
+
+class SavedPostOutput(serializers.Serializer):
+    id = serializers.IntegerField(source="post_id")
+    title = serializers.CharField(source="post.title")
+    company_name = serializers.CharField(source="post.company.name", default=None)
+    saved_at = serializers.DateTimeField(source="created_at")
 
 
 class PageInput(StrictSerializer):

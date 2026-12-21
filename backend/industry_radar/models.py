@@ -367,6 +367,17 @@ class InsightPostLike(models.Model):
         ]
 
 
+class InsightPostScrap(models.Model):
+    post = models.ForeignKey(InsightPost, on_delete=models.CASCADE, related_name="scraps")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "post"], name="insight_post_scrap_unique"),
+        ]
+
+
 class InsightCommentLike(models.Model):
     comment = models.ForeignKey(
         InsightComment, on_delete=models.CASCADE, related_name="likes",

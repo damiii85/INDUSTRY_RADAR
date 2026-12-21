@@ -1,8 +1,90 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { auth, accountRequest, updateNickname } from '../auth'
+import { auth, accountRequest, authenticatedRequest, updateNickname } from '../auth'
 import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import AnalysisTargetPicker from '../components/AnalysisTargetPicker.vue'
+
+const props = defineProps({ editingCompany: Boolean })
+const tabs = [
+  { id: 'profile', label: '내 정보' },
+  { id: 'scraps', label: '스크랩' },
+  { id: 'reports', label: '분석보고서' },
+]
+const paths = { scraps: '/api/radar/me/scraps/', reports: '/api/benchmark/me/reports/' }
+const initialTab = new URLSearchParams(window.location.search).get('tab')
+const tab = ref(tabs.some(item => item.id === initialTab) ? initialTab : 'profile')
+const list = ref(null)
+const listPath = ref('')
+const listRefresh = ref(0)
+const listLoading = ref(false)
+const listError = ref('')
+const updatingScrap = ref(null)
+const savedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' })
+
+function selectTab(id) {
+  tab.value = id
+  window.history.replaceState(null, '', id === 'profile' ? '/mypage' : `/mypage?tab=${id}`)
+}
+
+function moveTab(event, index) {
+  const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[event.key]
+  if (typeof next !== 'number') return
+  event.preventDefault()
+  selectTab(tabs[next].id)
+  document.getElementById(`my-tab-${tab.value}`)?.focus()
+}
+
+watch([tab, () => auth.user?.id], ([id, owner]) => {
+  list.value = null
+  listPath.value = owner && !props.editingCompany ? paths[id] || '' : ''
+}, { immediate: true })
+
+function refreshList() {
+  listRefresh.value++
+}
+
+async function loadList(path, signal) {
+  const owner = auth.user?.id
+  listLoading.value = true
+  listError.value = ''
+  try {
+    const response = await authenticatedRequest(path, { signal })
+    if (!signal.aborted && owner === auth.user?.id && path === listPath.value) list.value = response
+  } catch (failure) {
+    if (!signal.aborted && path === listPath.value) listError.value = failure.message || '목록을 불러오지 못했어요.'
+  } finally {
+    if (!signal.aborted && path === listPath.value) listLoading.value = false
+  }
+}
+
+watch([listPath, listRefresh, () => auth.user?.id], ([path], _, onCleanup) => {
+  if (!path) {
+    listLoading.value = false
+    return
+  }
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  loadList(path, request.signal)
+}, { immediate: true })
+
+async function toggleScrap(item) {
+  if (updatingScrap.value !== null) return
+  const wasScrapped = item.scrapped !== false
+  updatingScrap.value = item.id
+  listError.value = ''
+  item.scrapped = !wasScrapped
+  try {
+    const result = await authenticatedRequest(`/api/radar/posts/${item.id}/scrap/`, {
+      method: wasScrapped ? 'DELETE' : 'PUT',
+    })
+    item.scrapped = result.scrapped
+  } catch (failure) {
+    item.scrapped = wasScrapped
+    if (tab.value === 'scraps') listError.value = failure.message || '스크랩 상태를 변경하지 못했어요.'
+  } finally {
+    updatingScrap.value = null
+  }
+}
 
 const nickname = ref('')
 const company = reactive({ company_name: '', industry: '', business_description: '', interests: '' })
@@ -61,7 +143,7 @@ watch(() => auth.user?.id, (id) => {
   nickname.value = auth.user?.nickname || ''
   savedCompany.value = null
   Object.assign(company, { company_name: '', industry: '', business_description: '', interests: '' })
-  if (id) loadCompany()
+  if (id && props.editingCompany) loadCompany()
 }, { immediate: true })
 
 async function save(kind) {
@@ -96,8 +178,8 @@ document.title = '마이페이지 | Industry Radar'
     <header class="page-intro">
       <div class="content">
         <span class="intro-eyebrow">MY PROFILE</span>
-        <h1>마이페이지</h1>
-        <p>계정 정보와 내 기업을 관리할 수 있어요.</p>
+        <h1>{{ editingCompany ? '회사 정보 입력' : '마이페이지' }}</h1>
+        <p>{{ editingCompany ? '직접 입력한 회사 정보를 맞춤 분석에 사용합니다.' : '계정, 스크랩, 저장한 기업 비교 보고서를 관리할 수 있어요.' }}</p>
       </div>
     </header>
 
@@ -112,7 +194,13 @@ document.title = '마이페이지 | Industry Radar'
       </div>
 
       <p v-if="message" role="status" class="profile-message">{{ message }}</p>
-      <div v-if="auth.user" class="profile-sections">
+      <template v-if="auth.user && !editingCompany">
+        <div class="profile-tabs" role="tablist" aria-label="마이페이지 메뉴">
+          <button v-for="(item, index) in tabs" :id="`my-tab-${item.id}`" :key="item.id" type="button" role="tab"
+            :aria-selected="tab === item.id" :aria-controls="`my-panel-${item.id}`" :tabindex="tab === item.id ? 0 : -1"
+            @click="selectTab(item.id)" @keydown="moveTab($event, index)">{{ item.label }}</button>
+        </div>
+      <div v-show="tab === 'profile'" id="my-panel-profile" class="profile-sections" role="tabpanel" aria-labelledby="my-tab-profile" tabindex="0">
         <section class="profile-card account-card" aria-labelledby="account-title">
           <div class="card-heading"><h2 id="account-title">계정 정보</h2><span class="section-tag">내 계정</span></div>
           <dl>
@@ -132,8 +220,47 @@ document.title = '마이페이지 | Industry Radar'
           </form>
         </section>
         <AnalysisTargetPicker :key="auth.user.id" />
-        <details class="profile-card company-card">
-          <summary>직접 입력한 회사 정보로 비교하기</summary>
+      </div>
+      <section v-for="id in ['scraps', 'reports']" v-show="tab === id" :id="`my-panel-${id}`" :key="id"
+        class="profile-card saved-list" role="tabpanel" :aria-labelledby="`my-tab-${id}`" tabindex="0">
+        <template v-if="tab === id">
+          <h2>{{ id === 'scraps' ? '스크랩한 글' : '저장한 분석보고서' }}</h2>
+          <p v-if="listLoading" role="status">목록을 불러오는 중입니다.</p>
+          <p v-if="listError" role="alert">{{ listError }} <button type="button" class="secondary-button" @click="refreshList">다시 불러오기</button></p>
+          <ul v-if="list?.results.length" class="saved-rows">
+            <li v-for="item in list.results" :key="item.id">
+              <div v-if="id === 'scraps'">
+                <small>{{ item.company_name || '일반' }}</small>
+                <a :href="`/insights/${item.id}`">{{ item.title }}</a>
+                <time :datetime="item.saved_at">스크랩 {{ savedDate.format(new Date(item.saved_at)) }}</time>
+              </div>
+              <div v-else>
+                <a :href="`/mypage/reports/${item.id}`">{{ item.company_name }} · {{ item.peer_name }}</a>
+                <small>{{ item.fiscal_year ? `${item.fiscal_year}년 공시` : '공통 사업연도 없음' }} · {{ item.scope === 'CFS' ? '연결' : item.scope === 'OFS' ? '별도' : '공통 회계 범위 없음' }} · {{ item.as_of }} 기준</small>
+                <time :datetime="item.created_at">저장 {{ savedDate.format(new Date(item.created_at)) }}</time>
+              </div>
+              <button v-if="id === 'scraps'" type="button" class="scrap-toggle"
+                :aria-label="`${item.title} 스크랩`" :aria-pressed="item.scrapped !== false"
+                :disabled="updatingScrap !== null" @click="toggleScrap(item)">
+                <svg viewBox="0 0 24 24" :fill="item.scrapped !== false ? 'currentColor' : 'none'" aria-hidden="true">
+                  <path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.5-4.4 6.3-.9L12 3Z" />
+                </svg>
+              </button>
+            </li>
+          </ul>
+          <p v-else-if="!listLoading && !listError && list">
+            {{ id === 'scraps' ? '스크랩한 게시글이 없어요.' : '저장한 기업 비교 보고서가 없어요.' }}
+            <a :href="id === 'scraps' ? '/insights' : '/companies/compare'">{{ id === 'scraps' ? '커뮤니티 둘러보기' : '기업 비교하기' }}</a>
+          </p>
+          <nav v-if="list?.previous || list?.next" class="saved-navigation" aria-label="저장 목록 페이지">
+            <button type="button" class="secondary-button" :disabled="!list.previous || listLoading" @click="listPath = list.previous">이전</button>
+            <button type="button" class="secondary-button" :disabled="!list.next || listLoading" @click="listPath = list.next">다음</button>
+          </nav>
+        </template>
+      </section>
+      </template>
+      <section v-else-if="auth.user && editingCompany" class="profile-card company-card">
+          <a href="/mypage">← 마이페이지</a>
           <p class="card-description">맞춤 분석에 사용할 정보를 입력해 주세요. 공개 가능한 내용만 작성해 주세요.</p>
           <p v-if="loading" role="status" class="loading-profile">불러오는 중…</p>
           <form v-else class="company-form" @submit.prevent="save('company')">
@@ -163,8 +290,7 @@ document.title = '마이페이지 | Industry Radar'
           </form>
           <MemberAnalysisPanel :profile-version="savedCompany" :dirty="!!companyDirty"
             :profile-loading="loading" :profile-saving="saving" />
-        </details>
-      </div>
+      </section>
     </div>
     <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>
@@ -301,6 +427,19 @@ h2 {
   align-items: start;
   gap: 24px;
 }
+.profile-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.profile-tabs button { border-color: #d3dfed; background: white; color: #163c6b; padding-inline: 8px; }
+.profile-tabs button:hover { background: #edf4ff; }
+.profile-tabs button[aria-selected="true"] { background: #163c6b; border-color: #163c6b; color: white; }
+.saved-rows { list-style: none; margin: 12px 0 0; padding: 0; }
+.saved-rows li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; padding-block: 14px; border-bottom: 1px solid #edf1f6; }
+.saved-rows li > div { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.saved-rows a { font-weight: 700; color: #153b70; }
+.saved-rows :is(small, time) { color: #52647b; font-size: .85rem; }
+.saved-rows .scrap-toggle { display: grid; place-items: center; flex: 0 0 44px; min-width: 44px; padding: 0; border: 0; background: transparent; color: #52647b; }
+.saved-rows .scrap-toggle:hover:enabled, .saved-rows .scrap-toggle[aria-pressed='true'] { color: #1d4ed8; }
+.scrap-toggle svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.saved-navigation { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 dl {
   margin: 24px 0 0;

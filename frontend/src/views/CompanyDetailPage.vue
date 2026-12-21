@@ -1,9 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRequest } from '../api'
-import { auth, accountRequest } from '../auth'
-import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
-import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
 import CompanyPerformance from '../components/CompanyPerformance.vue'
 import CompanyComparePage from './CompanyComparePage.vue'
@@ -48,15 +45,6 @@ const years = computed(() => [...new Set(reports.value.map((report) => report.fi
 const year = ref(Number(new URLSearchParams(window.location.search).get('year')) || null)
 const loading = ref(false)
 const error = ref('')
-const memberProfile = ref(null)
-const profileLoading = ref(false)
-const profileError = ref('')
-const recommendationRefresh = ref(0)
-const chatCaseId = ref(null)
-function openCaseChat(caseId) {
-  chatCaseId.value = caseId
-  document.getElementById('rag-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
 const report = computed(() => reports.value.find((item) => item.fiscal_year === year.value))
 const overviewParagraphs = computed(() => reportParagraphs(report.value?.business_overview?.text))
 const statusLabels = { ready: '공개 분석 준비 완료', review_required: 'AI 분석 검토 대기', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
@@ -73,25 +61,6 @@ const established = computed(() => {
 })
 let controller = null
 let sequence = 0
-let memberSequence = 0
-
-async function loadMemberProfile() {
-  const owner = auth.user?.id
-  const current = ++memberSequence
-  memberProfile.value = null
-  profileError.value = ''
-  if (!owner) { profileLoading.value = false; return }
-  profileLoading.value = true
-  try {
-    const data = await accountRequest('me/company')
-    if (owner === auth.user?.id && current === memberSequence) memberProfile.value = data.company_profile
-  } catch (failure) {
-    if (owner === auth.user?.id && current === memberSequence) profileError.value = failure.message
-  } finally {
-    if (current === memberSequence) profileLoading.value = false
-  }
-}
-
 async function loadCompany() {
   controller?.abort()
   controller = new AbortController()
@@ -120,13 +89,12 @@ watch(() => props.companyId, () => {
   activeTab.value = 'performance'
   loadCompany()
 }, { immediate: true })
-watch(() => auth.user?.id, loadMemberProfile, { immediate: true })
 watch(year, (value) => {
   const params = new URLSearchParams(window.location.search)
   if (value) params.set('year', value)
   window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
 })
-onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
+onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
@@ -213,24 +181,7 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
       </div>
       <section v-show="activeTab === 'comparison'" id="report-panel-comparison" class="comparison-section" role="tabpanel" aria-labelledby="report-tab-comparison" tabindex="0">
         <CompanyComparePage :key="companyId" :initial-peer-id="companyId" embedded />
-        <details class="panel member-context">
-          <summary>직접 입력한 회사 정보로 AI 추천 받기</summary>
-          <h3 id="member-context-title">비교 기준이 되는 우리 회사</h3>
-          <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
-          <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
-          <p v-else-if="profileLoading" role="status">저장한 회사 정보를 불러오고 있습니다.</p>
-          <p v-else-if="profileError" role="alert">{{ profileError }} <button @click="loadMemberProfile">다시 확인</button></p>
-          <template v-else-if="memberProfile">
-            <h4>{{ memberProfile.company_name }}</h4>
-            <p>{{ memberProfile.business_description }}</p>
-            <p class="description">관심 분야: {{ memberProfile.interests || '미입력' }}</p>
-            <a href="/mypage">회사 정보 수정하기</a>
-            <MemberAnalysisPanel :profile-version="memberProfile" :profile-loading="profileLoading" @updated="recommendationRefresh++" />
-          </template>
-          <p v-else>맞춤 분석에 사용할 회사 정보가 없습니다. <a href="/mypage">회사 정보 입력하기</a></p>
-        <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" @ask-case="openCaseChat" />
-        </details>
-        <RagChatPanel :company-id="companyId" :initial-case-id="chatCaseId" />
+        <RagChatPanel :company-id="companyId" />
       </section>
     </template>
 
@@ -252,8 +203,6 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 .report-panel summary { cursor: pointer; font-weight: 600; }
 .overview-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .comparison-section { margin-top: 24px; }
-.member-context h3 { margin-top: 0; font-size: 18px; }
-.member-context h4 { margin-bottom: 0; font-size: 16px; }
 :deep(h2[id]) { scroll-margin-top: calc(var(--header-height, 64px) + 16px); }
 .report-panel { margin-top: 20px; }
 .business-overview { line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }

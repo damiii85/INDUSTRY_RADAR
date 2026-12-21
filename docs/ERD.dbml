@@ -477,7 +477,30 @@ Table industry_radar_companyevidencesnapshot {
   }
 }
 
+Table industry_radar_insightpostscrap {
+  id bigint [pk, increment]
+  post_id bigint [not null, ref: > industry_radar_insightpost.id]
+  user_id integer [not null, ref: > auth_user.id]
+  created_at timestamptz [not null]
+  indexes {
+    (user_id, post_id) [unique, name: 'insight_post_scrap_unique']
+  }
+}
+
+Table benchmark_savedcomparisonreport {
+  id bigint [pk, increment]
+  user_id integer [not null, ref: > auth_user.id]
+  comparison_version varchar(64) [not null]
+  comparison jsonb [not null]
+  strategy jsonb [null]
+  created_at timestamptz [not null]
+  indexes {
+    (user_id, comparison_version) [unique, name: 'saved_comparison_version_uq']
+  }
+}
+
 TableGroup member_analysis {
+  benchmark_savedcomparisonreport
   accounts_accountprofile
   accounts_membercompanyprofile
   benchmark_memberanalysis
@@ -526,6 +549,7 @@ Table industry_radar_reportoperatingfact {
 }
 
 TableGroup domain_models {
+  industry_radar_insightpostscrap
   industry_radar_insightpost
   industry_radar_insightcomment
   companies_company

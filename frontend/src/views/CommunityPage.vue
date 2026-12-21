@@ -212,6 +212,15 @@ function toggleLike(item, path) {
     Object.assign(item, result)
   })
 }
+
+function toggleScrap() {
+  run(async () => {
+    const { scrapped } = await communityRequest(`${postPath(post.value.id)}scrap/`, {
+      method: post.value.scrapped ? 'DELETE' : 'PUT',
+    })
+    post.value.scrapped = scrapped
+  })
+}
 </script>
 
 <template>
@@ -293,11 +302,18 @@ function toggleLike(item, path) {
                   </svg>
                   <span>좋아요 {{ post.like_count }}</span>
                 </a>
-                <a class="post-action" href="#comments-title" :aria-label="`댓글 ${commentInfo.count}개 보기`">
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-2.8-.5L5 20l1.5-4.3A7.5 7.5 0 1 1 20 11.5Z" />
+                <button v-if="currentUser" class="post-action" type="button" :aria-pressed="post.scrapped"
+                  :disabled="busy" @click="toggleScrap">
+                  <svg viewBox="0 0 24 24" :fill="post.scrapped ? 'currentColor' : 'none'" aria-hidden="true">
+                    <path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.5-4.4 6.3-.9L12 3Z" />
                   </svg>
-                  <span>댓글 {{ commentInfo.count }}</span>
+                  <span>스크랩</span>
+                </button>
+                <a v-else class="post-action" :href="loginHref" aria-label="스크랩하려면 로그인">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.5-4.4 6.3-.9L12 3Z" />
+                  </svg>
+                  <span>스크랩</span>
                 </a>
               </div>
             </article>

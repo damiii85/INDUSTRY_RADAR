@@ -28,7 +28,7 @@ const companySearch = /^\/companies\/?$/.test(window.location.pathname)
 const companyCompare = /^\/companies\/compare\/?$/.test(window.location.pathname)
 const companySection = /^\/companies(?:\/|$)/.test(window.location.pathname)
 const communitySection = /^\/insights(?:\/|$)/.test(window.location.pathname)
-const myPage = /^\/mypage\/?$/.test(window.location.pathname)
+const myPage = /^\/mypage(?:\/|$)/.test(window.location.pathname)
 </script>
 
 <template>

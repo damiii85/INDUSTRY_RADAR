@@ -9,7 +9,7 @@ import AnalysisLoading from '../components/AnalysisLoading.vue'
 import { preloadAnalysisImages } from '../components/analysisLoadingSteps'
 import { createMinimumDisplay } from '../utils/minimumDisplay'
 
-const props = defineProps({ initialPeerId: Number, embedded: Boolean })
+const props = defineProps({ initialPeerId: Number, embedded: Boolean, savedReportId: Number })
 
 const company = ref(null)
 const peer = ref(null)
@@ -20,13 +20,15 @@ const loading = ref(false)
 const loadingTarget = ref(false)
 const error = ref('')
 const targetError = ref('')
+const savedReport = ref(null)
+const savingReport = ref(false)
+const reportSaved = ref(false)
+const reportError = ref('')
 const chat = ref(null)
 const strategy = ref(null)
 const strategyError = ref('')
 const strategyRunning = ref(false)
 const consent = ref(false)
-const strategyHeading = ref(null)
-const strategyResults = ref(null)
 const comparisonHeading = ref(null)
 const lastYears = ref([])
 const display = createMinimumDisplay()
@@ -37,6 +39,11 @@ let comparisonController
 const prefillController = new AbortController()
 const duplicate = computed(() => company.value && company.value.id === peer.value?.id)
 const canCompare = computed(() => company.value && peer.value && !duplicate.value)
+const canRunStrategy = computed(() => Boolean(result.value?.company.report && result.value?.peer.report))
+const canSaveReport = computed(() => Boolean(
+  auth.user && result.value?.comparison_version && strategy.value?.strategy_id &&
+  result.value.comparison_version === strategy.value.comparison_version,
+))
 const availableYears = computed(() => lastYears.value.length ? lastYears.value : [...new Set([
   ...(company.value?.collected_years || []), ...(peer.value?.collected_years || []),
 ])].sort((left, right) => right - left))
@@ -59,9 +66,34 @@ const rate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
 const signedRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
 watch(() => auth.user?.id, async (id, _, onCleanup) => {
+  if (props.savedReportId) {
+    savedReport.value = null
+    result.value = null
+    strategy.value = null
+    loading.value = false
+    error.value = ''
+  }
   if (!id || companySelected) return
   const controller = new AbortController()
   onCleanup(() => controller.abort())
+  if (props.savedReportId) {
+    loading.value = true
+    try {
+      const saved = await authenticatedRequest(`/api/benchmark/me/reports/${props.savedReportId}/`, {
+        signal: controller.signal,
+      })
+      if (!controller.signal.aborted) {
+        savedReport.value = saved
+        result.value = saved.comparison
+        strategy.value = saved.strategy
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) error.value = '저장한 보고서를 불러오지 못했어요.'
+    } finally {
+      if (!controller.signal.aborted) loading.value = false
+    }
+    return
+  }
   loadingTarget.value = true
   targetError.value = ''
   try {
@@ -75,6 +107,7 @@ watch(() => auth.user?.id, async (id, _, onCleanup) => {
 }, { immediate: true })
 
 onMounted(async () => {
+  if (props.savedReportId) return
   preloadAnalysisImages()
   const id = props.initialPeerId || Number(new URLSearchParams(window.location.search).get('peer'))
   if (!Number.isSafeInteger(id) || id < 1) return
@@ -84,6 +117,35 @@ onMounted(async () => {
   } catch (failure) {
     if (failure.name !== 'AbortError') error.value = '비교할 기업을 불러오지 못했어요. 검색해서 다시 선택해 주세요.'
   }
+})
+
+async function saveReport() {
+  const comparison = result.value
+  if (!canSaveReport.value || savingReport.value || strategyRunning.value) return
+  savingReport.value = true
+  reportError.value = ''
+  const body = {
+    company_id: comparison.company.id,
+    peer_id: comparison.peer.id,
+    as_of: comparison.as_of,
+    comparison_version: comparison.comparison_version,
+    strategy_id: strategy.value.strategy_id,
+  }
+  if (comparison.fiscal_year) body.year = comparison.fiscal_year
+  if (comparison.scope) body.scope = comparison.scope
+  try {
+    await authenticatedRequest('/api/benchmark/me/reports/', { method: 'POST', body })
+    if (result.value === comparison) reportSaved.value = true
+  } catch (failure) {
+    if (result.value === comparison) reportError.value = failure.message || '보고서를 저장하지 못했어요.'
+  } finally {
+    savingReport.value = false
+  }
+}
+
+watch(result, () => {
+  reportSaved.value = false
+  reportError.value = ''
 })
 
 onUnmounted(() => {
@@ -118,7 +180,8 @@ function choose(side, value) {
 }
 
 async function compare() {
-  if (!canCompare.value || loading.value || strategyRunning.value) return
+  if (!auth.ready || !canCompare.value || loading.value || strategyRunning.value || (auth.user && !consent.value)) return
+  const owner = auth.user?.id
   comparisonController?.abort()
   const controller = new AbortController()
   comparisonController = controller
@@ -130,7 +193,6 @@ async function compare() {
   strategy.value = null
   strategyError.value = ''
   strategyRunning.value = false
-  consent.value = false
   const params = new URLSearchParams({ company_id: company.value.id, peer_id: peer.value.id })
   if (year.value) params.set('year', year.value)
   if (scope.value) params.set('scope', scope.value)
@@ -139,7 +201,10 @@ async function compare() {
     if (!controller.signal.aborted) {
       result.value = data
       lastYears.value = data.available_years
+      loading.value = false
+      if (owner && auth.user?.id === owner) recommend()
       await nextTick()
+      if (controller.signal.aborted) return
       comparisonHeading.value?.focus({ preventScroll: true })
     }
   } catch (failure) {
@@ -162,20 +227,22 @@ function scopeName(metrics) {
 }
 
 async function recommend() {
-  if (!result.value || !auth.user || !consent.value || strategyRunning.value) return
+  const comparison = result.value
+  if (!canRunStrategy.value || !auth.user || !consent.value || strategyRunning.value) return
   const current = new AbortController()
   strategyController = current
   strategyRunning.value = true
   strategyError.value = ''
   strategy.value = null
   display.start()
-  await nextTick()
-  strategyHeading.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   try {
-    const payload = { company_id: result.value.company.id, peer_id: result.value.peer.id,
-      as_of: result.value.as_of, external_ai_consent: true }
-    if (result.value.fiscal_year) payload.year = result.value.fiscal_year
-    if (result.value.scope) payload.scope = result.value.scope
+    const payload = {
+      company_id: comparison.company.id, peer_id: comparison.peer.id,
+      as_of: comparison.as_of, comparison_version: comparison.comparison_version,
+      external_ai_consent: true,
+    }
+    if (comparison.fiscal_year) payload.year = comparison.fiscal_year
+    if (comparison.scope) payload.scope = comparison.scope
     const response = await authenticatedRequest('/api/benchmark/strategy/', {
       method: 'POST', body: payload, signal: current.signal,
     })
@@ -183,8 +250,6 @@ async function recommend() {
     const shown = await display.finish()
     if (shown && !current.signal.aborted && strategyController === current) {
       strategy.value = response
-      await nextTick()
-      strategyResults.value?.focus({ preventScroll: true })
     }
   } catch (failure) {
     if (!current.signal.aborted) strategyError.value = failure.message
@@ -201,6 +266,7 @@ function citationSource(id) {
 }
 
 watch(() => auth.user?.id, () => {
+  if (props.savedReportId) return
   display.cancel()
   strategyController?.abort()
   strategy.value = null
@@ -217,7 +283,6 @@ watch([year, scope], () => {
   result.value = null
   strategy.value = null
   strategyError.value = ''
-  consent.value = false
   chat.value = null
 })
 
@@ -230,11 +295,19 @@ async function ask(change) {
 
 <template>
   <div class="compare-page" :class="{ embedded }">
-    <header class="intro">
+    <header v-if="savedReportId" class="intro">
+      <a href="/mypage?tab=reports">← 저장한 분석보고서</a>
+      <h1>저장된 기업 비교 보고서</h1>
+    </header>
+    <p v-if="savedReportId && auth.ready && !auth.user" class="notice">
+      <a :href="`/login?next=${encodeURIComponent('/mypage/reports/' + savedReportId)}`">로그인</a>하면 저장한 보고서를 열 수 있어요.
+    </p>
+    <header v-if="!savedReportId" class="intro">
       <component :is="embedded ? 'h2' : 'h1'">DART 기업 비교</component>
       <p>내 기업과 비교할 기업을 각각 검색하고, 같은 사업연도의 공시와 실적을 비교해 보세요.</p>
     </header>
 
+    <template v-if="!savedReportId">
     <div class="company-grid">
       <section class="picker-card" aria-labelledby="primary-company-title">
         <component :is="embedded ? 'h3' : 'h2'" id="primary-company-title">내 DART 기업</component>
@@ -261,6 +334,11 @@ async function ask(change) {
       </section>
     </div>
 
+    <label v-if="auth.user" class="consent-line">
+      <input v-model="consent" type="checkbox" :disabled="loading || strategyRunning" />
+      <span>비교와 AI 전략 추천을 위해 두 기업의 공개 공시 발췌와 재무 자료를 SSAFY GMS에 전송하는 데 동의합니다.</span>
+    </label>
+
     <form class="controls" @submit.prevent="compare">
       <label>사업연도
         <select v-model="year" :disabled="loading || strategyRunning">
@@ -277,12 +355,28 @@ async function ask(change) {
           <option value="OFS">별도</option>
         </select>
       </label>
-      <button type="submit" :disabled="!canCompare || loading || strategyRunning">{{ loading ? '비교 중…' : '두 기업 비교' }}</button>
+      <div class="comparison-actions">
+        <button class="compare-button" type="submit" :disabled="!auth.ready || !canCompare || loading || strategyRunning || (!!auth.user && !consent)">
+          {{ loading ? '비교 중…' : strategyRunning ? 'AI 전략 분석 중…' : '두 기업 비교' }}
+        </button>
+        <button v-if="canSaveReport" class="save-report" type="button" :disabled="savingReport || strategyRunning"
+          aria-label="보고서 저장" :aria-pressed="reportSaved"
+          :title="savingReport ? '보고서 저장 중' : reportSaved ? '보고서 저장 완료' : '보고서 저장'" @click="saveReport">
+          <svg viewBox="0 0 24 24" :fill="reportSaved ? 'currentColor' : 'none'" aria-hidden="true">
+            <path d="M6 4h12v16l-6-4-6 4V4Z" />
+          </svg>
+        </button>
+      </div>
     </form>
+    <p v-if="reportError" class="notice" role="alert">{{ reportError }}</p>
     <p v-if="!canCompare && !duplicate" class="notice">내 기업과 비교할 기업을 선택하면 공시 비교를 시작할 수 있어요.</p>
     <p v-if="duplicate" class="notice" role="alert">비교할 다른 기업을 골라 주세요.</p>
+    </template>
     <p v-if="error" class="notice" role="alert">{{ error }}</p>
-    <div v-if="loading" class="comparison-pending" role="status"><span class="pending-dot" aria-hidden="true"></span>두 기업의 공시와 같은 기간의 실적을 확인하고 있어요.</div>
+    <div v-if="loading" class="comparison-pending" role="status">
+      <span class="pending-dot" aria-hidden="true"></span>
+      {{ savedReportId ? '저장한 보고서를 불러오고 있어요.' : '두 기업의 공시와 같은 기간의 실적을 확인하고 있어요.' }}
+    </div>
 
     <template v-if="result && !loading">
       <section class="result-card" aria-labelledby="comparison-title">
@@ -290,6 +384,7 @@ async function ask(change) {
           <div><h2 id="comparison-title" ref="comparisonHeading" tabindex="-1">{{ result.company.name }}와 {{ result.peer.name }} 비교</h2>
             <p>{{ result.fiscal_year ? `${result.fiscal_year}년 연간 공시` : '공통 사업연도 자료 없음' }} · {{ result.as_of }} 기준</p></div>
         </div>
+        <p v-if="auth.user && !savedReportId && !canSaveReport" class="notice">두 기업 비교와 AI 전략 추천이 모두 완료되면 보고서를 저장할 수 있어요.</p>
         <p v-if="!result.fiscal_year" class="notice">두 기업에 공통으로 수집된 연도가 없어요. 사업연도를 직접 고르면 보유한 기업의 자료를 볼 수 있어요.</p>
         <div class="pair-summary">
           <span>{{ result.industry_status === 'code_match' ? 'DART 업종코드 일치' : result.industry_status === 'code_differs' ? 'DART 업종코드 다름' : '업종코드 비교 자료 없음' }}</span>
@@ -318,21 +413,20 @@ async function ask(change) {
         </div>
         <p v-if="differenceNotes[result.financial_comparison.status]" class="notice">{{ differenceNotes[result.financial_comparison.status] }}</p>
       </section>
-      <section class="result-card strategy-card" aria-labelledby="pair-strategy-title" :aria-busy="strategyRunning">
+      <section v-if="!savedReportId || savedReport?.strategy" class="result-card strategy-card" aria-labelledby="pair-strategy-title" :aria-busy="strategyRunning">
         <header class="strategy-heading"><div>
-        <h2 id="pair-strategy-title" ref="strategyHeading" tabindex="-1">우리 기업을 위한 AI 전략 추천</h2>
+        <h2 id="pair-strategy-title">우리 기업을 위한 AI 전략 추천</h2>
         <p>선택한 두 기업의 공시와 실적을 근거로 신사업 검토 후보와 기존 사업 개선 과제를 제안합니다.</p>
         </div><span v-if="strategy" class="completed-state" role="status">분석 완료</span></header>
         <p v-if="!auth.user"><a href="/login">로그인</a> 후 AI 전략 추천을 이용할 수 있어요.</p>
         <template v-else>
-          <div v-if="!strategyRunning && !strategy" class="strategy-start">
-          <label class="consent-line"><input v-model="consent" type="checkbox" /> 두 기업의 공개 공시 발췌와 재무 자료를 SSAFY GMS에 전송하는 데 동의합니다.</label>
-          <button type="button" :disabled="!consent || !result.company.report || !result.peer.report" @click="recommend">AI 전략 추천 받기</button>
-          </div>
           <AnalysisLoading v-if="strategyRunning" message="선택한 두 기업의 공시로 전략을 검토하고 있어요" />
-          <p v-if="!result.company.report || !result.peer.report" class="notice">두 기업의 동일 연도 공시를 준비하면 분석을 실행할 수 있어요.</p>
-          <p v-if="strategyError" role="alert" class="strategy-error">{{ strategyError }} 실행 결과를 확인한 후 다시 요청해 주세요.</p>
-          <div v-if="strategy" ref="strategyResults" tabindex="-1" class="strategy-results">
+          <p v-if="!canRunStrategy" class="notice">두 기업의 동일 연도 공시를 준비하면 분석을 실행할 수 있어요.</p>
+          <div v-if="strategyError" class="strategy-error">
+            <p role="alert">{{ strategyError }}</p>
+            <button v-if="canRunStrategy && consent" type="button" :disabled="strategyRunning" @click="recommend">AI 전략 추천 다시 시도</button>
+          </div>
+          <div v-if="strategy" class="strategy-results">
             <p class="analysis-scope">{{ result.company.name }} · 비교 기업 {{ result.peer.name }} · {{ strategy.fiscal_year }}년 공시 기준</p>
             <div class="strategy-groups">
             <section v-for="group in [{ key: 'new_business_opportunities', label: '신사업 검토 후보' }, { key: 'existing_business_improvements', label: '기존 사업 개선 과제' }]" :key="group.key">
@@ -355,8 +449,8 @@ async function ask(change) {
       <section class="evidence-section" aria-labelledby="comparison-evidence-title">
         <h2 id="comparison-evidence-title">사업과 공시 근거</h2>
         <div class="company-grid">
-          <DartComparisonEvidence :company="result.company" @ask="ask" />
-          <DartComparisonEvidence :company="result.peer" @ask="ask" />
+          <DartComparisonEvidence :company="result.company" :read-only="!!savedReportId" @ask="ask" />
+          <DartComparisonEvidence :company="result.peer" :read-only="!!savedReportId" @ask="ask" />
         </div>
       </section>
       <section v-if="chat" class="result-card" aria-labelledby="comparison-chat-title">
@@ -403,13 +497,15 @@ a { color: #17487d; }
 .selection { min-height: 50px; background: #edf4fc; border: 1px solid #d5e4f4; }
 .picker-card:nth-child(2) .selection { background: #edf8f7; border-color: #cce8e5; }
 .controls { margin: 16px 0; padding: 16px; background: #eef3f9; border-radius: 10px; }
-.controls > button { margin-left: auto; min-width: 160px; }
+.comparison-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.compare-button { min-width: 160px; }
+.save-report { display: inline-grid; place-items: center; width: 44px; padding: 0; border-color: #c3d1e3; background: white; color: #194a83; }
+.save-report:hover:enabled { background: #e5effa; }
+.save-report svg { width: 21px; height: 21px; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .strategy-card { border-color: #b8cfe6; background: linear-gradient(150deg, #f4f8ff, white 65%); }
 .strategy-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .strategy-heading p { margin: 0 0 18px; color: #475569; line-height: 1.7; }
-.strategy-start { display: grid; justify-items: start; gap: 16px; padding-top: 12px; border-top: 1px solid #dbe4ef; }
-.strategy-start > button { padding-inline: 26px; }
-.consent-line { display: flex; gap: 9px; align-items: flex-start; line-height: 1.7; font-size: 0.9rem; }
+.consent-line { display: flex; gap: 9px; align-items: flex-start; margin: 14px 0 0; padding-inline: 4px; color: #3b5877; line-height: 1.6; font-size: 0.85rem; }
 .consent-line input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 4px; accent-color: #194a83; }
 .completed-state { flex-shrink: 0; background: #e6f5ed; color: #17603d; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; }
 .strategy-error { padding: 12px 16px; background: #fff1ef; border: 1px solid #f5d2cc; color: #8f3023; border-radius: 8px; }
@@ -423,7 +519,7 @@ a { color: #17487d; }
 .pending-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: #437caf; animation: comparison-pulse 1.1s ease-in-out infinite alternate; }
 @keyframes comparison-pulse { to { opacity: 0.3; } }
 @media(prefers-reduced-motion:reduce) { .pending-dot { animation: none; } }
-@media(max-width:680px) { .strategy-groups { grid-template-columns: 1fr; }.controls > button { width: 100%; margin-left: 0; }.strategy-heading { flex-wrap: wrap; } }
+@media(max-width:680px) { .strategy-groups { grid-template-columns: 1fr; }.comparison-actions { width: 100%; margin-left: 0; }.compare-button { flex: 1; min-width: 0; }.strategy-heading { flex-wrap: wrap; } }
 .strategy-item { padding-block: 10px; border-top: 1px solid #dbe4ef; }
 .strategy-item blockquote { margin: 10px 0; padding: 10px; background: #f1f5f9; overflow-wrap: anywhere; }
 #comparison-chat-title { scroll-margin-top: 104px; }

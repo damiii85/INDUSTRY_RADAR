@@ -18,9 +18,11 @@ from companies.models import Company
 from companies.services import annotated_reports, analysis_status
 from .models import (
     BusinessReport, SourceBlock, InsightComment, InsightCommentLike, InsightPost, InsightPostLike,
+    InsightPostScrap,
 )
 from .serializers import (
     CommentInput, CommentOutput, CompanyQuery, PageInput, PostInput, PostOutput, PostQuery,
+    SavedPostOutput,
 )
 from .parsing import PARSER_VERSION
 from .report_selection import business_overview, selected_report_ids
@@ -113,8 +115,10 @@ def post_output(queryset, user):
         .annotate(total=Count("pk"))
         .values("total")
     )
+    scraps = InsightPostScrap.objects.filter(post_id=OuterRef("pk"), user_id=user.pk)
     posts = queryset.select_related("company").annotate(
         comment_count=Coalesce(Subquery(comment_counts), 0),
+        scrapped=Exists(scraps) if user.is_authenticated else Value(False),
     )
     return with_likes(posts, InsightPostLike, "post_id", user)
 
@@ -150,6 +154,31 @@ def require_author(request, item):
 
 class CommunityView(APIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
+
+
+class SavedPostList(ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = SavedPostOutput
+    pagination_class = PublicPagination
+
+    def get_queryset(self):
+        return InsightPostScrap.objects.filter(
+            user=self.request.user, post__is_active=True,
+        ).select_related("post__company").order_by("-created_at", "-pk")
+
+
+class PostScrap(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, pk):
+        with transaction.atomic():
+            post = get_object_or_404(active_posts().select_for_update(), pk=pk)
+            InsightPostScrap.objects.get_or_create(user=request.user, post=post)
+        return Response({"scrapped": True})
+
+    def delete(self, request, pk):
+        InsightPostScrap.objects.filter(user=request.user, post_id=pk).delete()
+        return Response({"scrapped": False})
 
 
 class PostCompanies(CommunityView):
@@ -190,6 +219,7 @@ class PostList(CommunityView):
         post = InsightPost.objects.create(author=request.user, **serializer.validated_data)
         post.like_count = 0
         post.liked = False
+        post.scrapped = False
         post.comment_count = 0
         post.is_mine = True
         return Response(PostOutput(post).data, status=status.HTTP_201_CREATED)
