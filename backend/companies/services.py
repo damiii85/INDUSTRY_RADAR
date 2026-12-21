@@ -28,7 +28,7 @@ def rank_company_search(companies, query, *, suggestions=False):
                 pattern.append(f'[{char}{chr(start)}-{chr(start + 587)}]')
             else:
                 pattern.append(re.escape(char))
-        initial_pattern = r'[[:space:]]*'.join(pattern)
+        initial_pattern = r'\s*'.join(pattern)
         matches = [
             Q(name__iregex=f'^{initial_pattern}'),
             Q(name__iregex=initial_pattern),
