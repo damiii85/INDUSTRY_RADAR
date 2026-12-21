@@ -69,12 +69,16 @@ async function search() {
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <ul v-if="results.length" class="search-results">
       <li v-for="company in results" :key="company.id">
-        <div>
-          <strong>{{ company.name }}</strong>
-          <small>{{ company.stock_code || company.corp_code }} · {{ company.collected_years?.length ? '공시 보유' : '공시 미수집' }}</small>
-        </div>
-        <button type="button" :disabled="disabled || company.id === selectedId || company.id === excludedId" @click="emit('select', company)">
-          {{ company.id === selectedId ? '선택됨' : company.id === excludedId ? '다른 항목에 선택됨' : actionLabel }}
+        <button class="company-result" type="button"
+          :aria-label="company.id === selectedId ? `${company.name}, 선택됨` : company.id === excludedId ? `${company.name}, 다른 항목에 선택됨` : `${company.name}, ${actionLabel}`"
+          :disabled="disabled || company.id === selectedId || company.id === excludedId" @click="emit('select', company)">
+          <span class="result-info">
+            <strong>{{ company.name }}</strong>
+            <small>{{ company.stock_code || company.corp_code }} · {{ company.collected_years?.length ? '공시 보유' : '공시 미수집' }}</small>
+          </span>
+          <small v-if="company.id === selectedId || company.id === excludedId" class="result-status">
+            {{ company.id === selectedId ? '선택됨' : '다른 항목에 선택됨' }}
+          </small>
         </button>
       </li>
     </ul>
@@ -83,13 +87,19 @@ async function search() {
 
 <style scoped>
 label { display: block; margin-bottom: 6px; font-weight: 600; }
-.search-line, .search-results li { display: flex; align-items: center; gap: 10px; }
+.search-line { display: flex; align-items: center; gap: 10px; }
 input { box-sizing: border-box; min-width: 0; flex: 1; padding: 8px 10px; min-height: 44px; border: 1px solid #c3d1e3; border-radius: 6px; font: inherit; }
 button { flex-shrink: 0; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 6px; background: #0b1f46; color: white; font: inherit; cursor: pointer; }
 button:disabled { opacity: 0.55; cursor: default; }
 .search-results { margin: 12px 0 0; padding: 0; list-style: none; }
-.search-results li { justify-content: space-between; flex-wrap: wrap; border-top: 1px solid #e2e8f0; padding: 8px 0; }
+.search-results li { border-top: 1px solid #e2e8f0; }
+.company-result { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 8px; background: transparent; color: inherit; text-align: start; }
+.company-result:hover:enabled { background: #edf4ff; color: #153b70; }
+.company-result:focus-visible { outline: 2px solid #315d91; outline-offset: -2px; }
+.company-result:disabled { opacity: 1; }
+.result-info { min-width: 0; overflow-wrap: anywhere; }
 .search-results small { display: block; margin-top: 3px; }
+.search-results .result-status { flex-shrink: 0; margin: 0; color: #315d91; font-weight: 600; }
 p, small { color: #475569; }
 .error { color: #991b1b; }
 </style>

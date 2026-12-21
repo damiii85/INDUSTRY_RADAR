@@ -101,6 +101,24 @@ class CommunityTests(TestCase):
         self.assertEqual(client.get(url).data["view_count"], 2)
         self.assertEqual(client.get(self.posts).data["results"][0]["view_count"], 2)
 
+    def test_scraps_are_private_and_repeatable(self):
+        url = self.create_post(self.company.pk)
+        listing = "/api/radar/me/scraps/"
+        self.assertEqual(APIClient().put(f"{url}scrap/").status_code, 401)
+        self.assertEqual(APIClient().get(listing).status_code, 401)
+        for _ in range(2):
+            self.assertEqual(self.reader_client.put(f"{url}scrap/").data, {"scrapped": True})
+        saved = self.reader_client.get(listing).data
+        self.assertEqual(saved["count"], 1)
+        self.assertEqual(saved["results"][0]["company_name"], self.company.name)
+        self.assertTrue(self.reader_client.get(url).data["scrapped"])
+        self.assertFalse(self.author_client.get(url).data["scrapped"])
+        self.assertEqual(self.author_client.get(listing).data["count"], 0)
+        self.assertEqual(self.reader_client.delete(f"{url}scrap/").data, {"scrapped": False})
+        self.assertEqual(self.reader_client.get(listing).data["count"], 0)
+        self.reader_client.put(f"{url}scrap/")
+        self.author_client.delete(url)
+        self.assertEqual(self.reader_client.get(listing).data["count"], 0)
     def test_comment_crud_and_hidden_parent(self):
         post = self.create_post()
         comment = self.create_comment(post)

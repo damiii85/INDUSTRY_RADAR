@@ -13,6 +13,7 @@ const path = window.location.pathname.replace(/\/$/, '')
 const authPage = path === '/login' || path === '/signup'
 const companyId = path.match(/^\/companies\/(\d+)$/)?.[1]
 const postId = path.match(/^\/insights\/(\d+)(?:\/edit)?$/)?.[1]
+const savedReportId = path.match(/^\/mypage\/reports\/(\d+)$/)?.[1]
 const authReady = restoreAuth()
 </script>
 
@@ -25,7 +26,8 @@ const authReady = restoreAuth()
     <CompanySearchPage v-else-if="path === '/companies'" />
     <CompanyComparePage v-else-if="path === '/companies/compare'" />
     <CompanyDetailPage v-else-if="companyId" :company-id="Number(companyId)" />
-    <MyPage v-else-if="path === '/mypage'" />
+    <MyPage v-else-if="path === '/mypage' || path === '/mypage/company'" :editing-company="path.endsWith('/company')" />
+    <CompanyComparePage v-else-if="savedReportId" :saved-report-id="Number(savedReportId)" />
     <CommunityPage v-else-if="path === '/insights' || path === '/insights/new' || postId"
       :post-id="postId ? Number(postId) : undefined"
       :writing="path === '/insights/new'"

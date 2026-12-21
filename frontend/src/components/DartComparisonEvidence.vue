@@ -1,7 +1,7 @@
 <script setup>
 import { formatDisclosureNumber } from '../utils/disclosureNumbers'
 
-defineProps({ company: { type: Object, required: true } })
+defineProps({ company: { type: Object, required: true }, readOnly: Boolean })
 defineEmits(['ask'])
 
 const stages = {
@@ -72,7 +72,7 @@ const coverageLabels = { reviewed_change: '검토된 변화 있음', report_only
       <blockquote v-for="citation in change.citations" :key="`${citation.source_block_id}-${citation.start}`">{{ citation.quote }}</blockquote>
       <div class="case-actions">
         <a :href="change.source_url" target="_blank" rel="noopener noreferrer">공시 원문</a>
-        <button type="button" @click="$emit('ask', change)">이 사례에 질문</button>
+        <button v-if="!readOnly" type="button" @click="$emit('ask', change)">이 사례에 질문</button>
       </div>
     </details>
   </article>

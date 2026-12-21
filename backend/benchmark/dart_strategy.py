@@ -100,6 +100,9 @@ def validate_strategy(output, sources):
 
 def run_strategy(user, company, peer, params):
     context = compare_companies(company, peer, params.get('year'), params.get('scope'), params['as_of'])
+    comparison_version = hashed(context)
+    if params.get('comparison_version', comparison_version) != comparison_version:
+        raise MemberAIError('comparison_changed', '공시 자료가 바뀌었어요. 두 기업 비교를 다시 실행해 주세요.')
     sources = strategy_sources(context)
     if not context['company']['report'] or not context['peer']['report'] or not any(s['id'].startswith('company-') for s in sources):
         raise MemberAIError('strategy_data_missing', '두 기업의 동일 연도 공시를 먼저 준비해 주세요.')
@@ -109,7 +112,10 @@ def run_strategy(user, company, peer, params):
         lock_user(user)
         previous = AIUsageEvent.objects.filter(user=user, operation='dart_strategy', request_key=key).first()
         if previous and previous.status == 'succeeded':
-            return {**previous.response_cache, 'cache_hit': True}
+            if previous.response_cache.get('comparison_version') != comparison_version:
+                previous.response_cache = {**previous.response_cache, 'comparison_version': comparison_version}
+                previous.save(update_fields=['response_cache'])
+            return {**previous.response_cache, 'strategy_id': previous.pk, 'cache_hit': True}
         if previous:
             raise MemberAIError('strategy_request_incomplete', '이 분석의 실행 기록을 확인해 주세요.')
         if AIUsageEvent.objects.filter(user=user, status='running').exists():
@@ -129,6 +135,7 @@ def run_strategy(user, company, peer, params):
         if hashed(fresh) != hashed(context):
             raise AIError('STRATEGY_SOURCE_CHANGED')
         result = {**checked, 'sources': sources, 'fiscal_year': context['fiscal_year'],
+                  'comparison_version': comparison_version,
                   'company_id': company.pk, 'peer_id': peer.pk, 'cache_hit': False}
         event.response_cache = result
         event.events = [{'stage': VERSION, **usage}]
@@ -140,4 +147,4 @@ def run_strategy(user, company, peer, params):
     finally:
         event.finished_at = timezone.now()
         event.save()
-    return result
+    return {**result, 'strategy_id': event.pk}

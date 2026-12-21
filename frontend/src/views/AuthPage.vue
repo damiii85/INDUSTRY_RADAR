@@ -41,7 +41,7 @@ async function submit(event) {
     } else {
       await login(payload)
       const next = new URLSearchParams(window.location.search).get('next') || ''
-      const destination = /^\/insights(?:\/(?:new|\d+(?:\/edit)?))?$/.test(next) ? next : '/companies'
+      const destination = /^\/(?:insights(?:\/(?:new|\d+(?:\/edit)?))?|mypage\/reports\/\d+)$/.test(next) ? next : '/companies'
       window.location.assign(destination)
     }
   } catch (error) {

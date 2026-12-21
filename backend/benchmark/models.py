@@ -53,6 +53,21 @@ class MemberAnalysis(models.Model):
         )]
 
 
+class SavedComparisonReport(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    comparison_version = models.CharField(max_length=64)
+    comparison = models.JSONField()
+    strategy = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'comparison_version'], name='saved_comparison_version_uq',
+            ),
+        ]
+
+
 class AIUsageEvent(models.Model):
     class Status(models.TextChoices):
         RUNNING = 'running', '실행 예약'

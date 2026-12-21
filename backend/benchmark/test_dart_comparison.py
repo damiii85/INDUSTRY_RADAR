@@ -1,6 +1,8 @@
 from datetime import date, datetime
 import hashlib
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -11,6 +13,7 @@ from industry_radar.models import (
     BusinessCase, BusinessReport, CaseObservation, CompanyFinancialSnapshot, SourceBlock,
 )
 from industry_radar.parsing import PARSER_VERSION
+from .models import AIUsageEvent
 
 
 class DartComparisonTests(TestCase):
@@ -77,6 +80,61 @@ class DartComparisonTests(TestCase):
 
     def test_same_company_is_rejected(self):
         self.assertEqual(self.compare(peer_id=self.company.pk).status_code, 400)
+
+    def test_private_report_preserves_snapshot_and_matches_strategy_version(self):
+        self.report(self.company, 2024, '20250320000001', revenue='1500')
+        self.report(self.peer, 2024, '20250320000002')
+        comparison = self.compare().data
+        version = comparison['comparison_version']
+        payload = {
+            'company_id': self.company.pk, 'peer_id': self.peer.pk,
+            'year': 2024, 'scope': 'CFS', 'as_of': '2026-06-01',
+            'comparison_version': version,
+        }
+        url = '/api/benchmark/me/reports/'
+        self.assertEqual(self.client.get(url).status_code, 401)
+        user = get_user_model().objects.create_user(username='report-owner')
+        other = get_user_model().objects.create_user(username='report-reader')
+        self.client.force_authenticate(user)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 400)
+        cache = {'comparison_version': version, 'missing_data': ['공시 자료 부족']}
+        event = AIUsageEvent.objects.create(
+            user=user, operation='dart_strategy', status=AIUsageEvent.Status.SUCCEEDED,
+            request_key='a' * 64, reserved_calls=1, response_cache=cache,
+        )
+        payload['strategy_id'] = event.pk
+        self.assertEqual(self.client.post(url, {**payload, 'comparison_version': '0' * 64}, format='json').status_code, 409)
+        event.response_cache = {**cache, 'comparison_version': '1' * 64}
+        event.save(update_fields=['response_cache'])
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 400)
+        event.response_cache = cache
+        event.save(update_fields=['response_cache'])
+        created = self.client.post(url, payload, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 200)
+        detail_url = f"{url}{created.data['id']}/"
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 404)
+        self.client.force_authenticate(user)
+        self.company.name = '변경된 회사명'
+        self.company.save(update_fields=['name'])
+        saved = self.client.get(detail_url).data
+        self.assertEqual(saved['comparison']['company']['name'], comparison['company']['name'])
+        self.assertEqual(saved['strategy'], cache)
+        self.assertEqual(self.client.get(url).data['count'], 1)
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get(url).data['count'], 0)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+
+    @patch('benchmark.dart_strategy.GMSClient')
+    def test_outdated_comparison_stops_strategy_before_provider_call(self, client):
+        self.client.force_authenticate(get_user_model().objects.create_user(username='strategy-owner'))
+        response = self.client.post('/api/benchmark/strategy/', {
+            'company_id': self.company.pk, 'peer_id': self.peer.pk, 'as_of': '2026-06-01',
+            'comparison_version': '0' * 64, 'external_ai_consent': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 409)
+        client.assert_not_called()
 
     def test_timeline_uses_approved_citations_at_cutoff(self):
         report = self.report(self.company, 2025, '20260320000001')
