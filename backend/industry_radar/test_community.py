@@ -6,6 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from companies.models import Company
 
 from .models import InsightComment, InsightPost
+from accounts.policies import policy_document, save_consent
 
 
 class CommunityTests(TestCase):
@@ -19,6 +20,7 @@ class CommunityTests(TestCase):
         self.reader_client = self.member(self.reader)
 
     def member(self, user):
+        save_consent(user, policy_document(), 'member')
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(user).access_token}")
         return client
@@ -35,6 +37,21 @@ class CommunityTests(TestCase):
         response = self.reader_client.post(f"{post}comments/", {"body": "댓글"}, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         return f"/api/radar/comments/{response.data['id']}/"
+
+    def test_comments_newest_first_with_stable_pagination(self):
+        post = InsightPost.objects.create(author=self.author, title='정렬', body='본문')
+        comments = [InsightComment.objects.create(post=post, author=self.reader, body=str(i))
+                    for i in range(3)]
+        InsightComment.objects.filter(pk__in=[row.pk for row in comments]).update(
+            created_at=comments[0].created_at)
+        url = f'{self.posts}{post.pk}/comments/'
+        first = APIClient().get(url, {'page_size': 2}).data
+        second = APIClient().get(url, {'page_size': 2, 'page': 2}).data
+        self.assertEqual([row['id'] for row in first['results']], [comments[2].pk, comments[1].pk])
+        self.assertEqual([row['id'] for row in second['results']], [comments[0].pk])
+        newest = self.reader_client.post(url, {'body': '새 댓글'}, format='json')
+        self.assertEqual(newest.status_code, 201)
+        self.assertEqual(APIClient().get(url).data['results'][0]['id'], newest.data['id'])
 
     def test_post_crud_permissions_validation_and_pagination(self):
         anonymous = APIClient()

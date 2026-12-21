@@ -9,6 +9,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from companies.models import Company
 from .models import AccountProfile
+from .test_consent import consent_payload
 
 
 class AuthenticationTests(TestCase):
@@ -17,6 +18,7 @@ class AuthenticationTests(TestCase):
         self.client = APIClient(enforce_csrf_checks=True)
         self.csrf = self.client.get("/api/accounts/csrf/").data["csrf_token"]
         self.payload = {
+            **consent_payload(),
             "login_id": "radarmember1", "password": "Sample-Secret!52",
             "password_confirm": "Sample-Secret!52",
             "email": "member@example.com",

@@ -8,6 +8,9 @@ import CompanySearchPage from './views/CompanySearchPage.vue'
 import CommunityPage from './views/CommunityPage.vue'
 import HomePage from './views/HomePage.vue'
 import MyPage from './views/MyPage.vue'
+import PolicyPage from './views/PolicyPage.vue'
+import ConsentPage from './views/ConsentPage.vue'
+import PrivacySettingsPage from './views/PrivacySettingsPage.vue'
 
 const path = window.location.pathname.replace(/\/$/, '')
 const authPage = path === '/login' || path === '/signup'
@@ -21,7 +24,11 @@ const authReady = restoreAuth()
   <AppHeader :is-authenticated="!!auth.user" />
   <p v-if="auth.error" role="alert">{{ auth.error }} <button @click="restoreAuth">다시 확인</button></p>
   <main id="main-content">
-    <AuthPage v-if="authPage" :signup="path === '/signup'" />
+    <PolicyPage v-if="/^\/policies\/(privacy|terms|cookies)$/.test(path)" :kind="path.split('/').pop()" />
+    <p v-else-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
+    <PrivacySettingsPage v-else-if="path === '/privacy-settings'" />
+    <ConsentPage v-else-if="auth.user?.requires_consent" />
+    <AuthPage v-else-if="authPage" :signup="path === '/signup'" />
     <HomePage v-else-if="path === ''" />
     <CompanySearchPage v-else-if="path === '/companies'" />
     <CompanyComparePage v-else-if="path === '/companies/compare'" />
@@ -35,9 +42,12 @@ const authReady = restoreAuth()
       :auth-ready="authReady"
     />
   </main>
+  <footer class="policy-footer"><a href="/policies/terms">이용약관</a><a href="/policies/privacy">개인정보 처리방침</a><a href="/policies/cookies">쿠키 안내</a><a v-if="auth.user" href="/privacy-settings">동의 관리</a></footer>
 </template>
 
 <style>
+.policy-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 22px; padding: 22px; border-top: 1px solid #dce4ef; font-size: 12px; }
+.policy-footer a { color: #4a6380; }
 :root {
   --header-navy: #0b1f46;
   --header-height: 64px;

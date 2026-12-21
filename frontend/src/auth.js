@@ -20,6 +20,11 @@ export async function signup(payload) {
   return request('signup', { method: 'POST', body: payload })
 }
 
+export async function startSocialLogin(provider, next = '/companies', consent = {}) {
+  await getCsrf()
+  return request(`social/${provider}/start`, { method: 'POST', body: { next, ...consent } })
+}
+
 export async function login(payload) {
   await getCsrf()
   const data = await request('login', { method: 'POST', body: payload })
@@ -53,6 +58,8 @@ export async function restoreAuth() {
   state.ready = false
   state.error = ''
   try {
+    const session = await request('session-status')
+    if (!session.has_refresh_cookie) { access = null; state.user = null; return }
     await refresh()
     await loadMe()
   } catch (error) {
@@ -96,4 +103,17 @@ export async function authenticatedRequest(path, options = {}) {
 export async function updateNickname(nickname) {
   const data = await accountRequest('me', { method: 'PATCH', body: { nickname } })
   state.user = data.user
+}
+
+export async function acceptMemberConsent(payload) {
+  await getCsrf()
+  const result = await accountRequest('me/consents', { method: 'POST', body: payload })
+  state.user = result.user
+}
+
+export async function withdrawMemberConsent() {
+  await getCsrf()
+  await accountRequest('me/consents', { method: 'DELETE', body: {} })
+  access = null
+  state.user = null
 }

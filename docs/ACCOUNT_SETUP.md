@@ -1,5 +1,7 @@
 # 회원 기반 작업 시작 안내
 
+현재 구글·카카오 로그인 구현 및 설정은 [SOCIAL_LOGIN_SETUP.md](SOCIAL_LOGIN_SETUP.md)를 따른다. accounts/0005는 기존 SocialAccount의 허용 제공자를 확장하고 일회성 로그인 요청 테이블을 추가한다. 아래 미구현 설명은 기반 작성 당시 기록이다.
+
 > 후속 feature/auth-jwt에서 일반 회원가입·로그인·갱신·로그아웃·내 정보 API를 구현했다. 현재 호출 방법은 [AUTH_API.md](AUTH_API.md)를 따른다. 아래의 로그인 미구현 설명은 기반 작성 당시 기록이다. Google/프로필 편집은 아직 미구현이다.
 
 2026-12-11. feature/account-profile에서 공통 모델·Django 설정 작성. commit/push 전 상태이며 로그인 API와 구글 연동 구현은 별도다.

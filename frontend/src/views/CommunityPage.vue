@@ -22,6 +22,8 @@ const onlyMine = ref(params.get('mine') === 'true')
 const parsedPage = Number(params.get('page'))
 const page = ref(Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1)
 const commentPage = ref(1)
+const commentBatchSize = 5
+const loadingMoreComments = ref(false)
 const listInfo = ref({ count: 0, next: null, previous: null })
 const commentInfo = ref({ count: 0, next: null, previous: null })
 const loading = ref(true)
@@ -79,11 +81,26 @@ async function loadPosts(updateUrl = true, requestedPage = page.value) {
   listInfo.value = result
 }
 
-async function loadComments(requestedPage = commentPage.value) {
-  const result = await communityRequest(`${commentsPath()}?page=${requestedPage}`)
+async function loadComments(append = false) {
+  const requestedPage = append ? commentPage.value + 1 : 1
+  const result = await communityRequest(`${commentsPath()}?page=${requestedPage}&page_size=${commentBatchSize}`)
   commentPage.value = requestedPage
-  comments.value = result.results
+  comments.value = append
+    ? [...new Map([...comments.value, ...result.results].map(comment => [comment.id, comment])).values()]
+    : result.results
   commentInfo.value = result
+}
+
+function showMoreComments() {
+  if (!commentInfo.value.next) return
+  run(async () => {
+    loadingMoreComments.value = true
+    try {
+      await loadComments(true)
+    } finally {
+      loadingMoreComments.value = false
+    }
+  })
 }
 
 async function run(action) {
@@ -171,16 +188,16 @@ function saveComment(comment = null) {
   run(async () => {
     const body = (comment ? commentDraft.value : commentBody.value).trim()
     if (!body) throw new Error('댓글 내용을 입력해 주세요.')
-    await communityRequest(comment ? commentPath(comment.id) : commentsPath(), {
+    const saved = await communityRequest(comment ? commentPath(comment.id) : commentsPath(), {
       method: comment ? 'PATCH' : 'POST', body: { body },
     })
     if (comment) {
+      Object.assign(comment, saved)
       editComment.value = null
     } else {
       commentBody.value = ''
-      commentPage.value = Math.ceil((commentInfo.value.count + 1) / 20)
+      await loadComments()
     }
-    await loadComments()
   })
 }
 
@@ -195,7 +212,6 @@ function confirmDelete() {
       return
     }
     await communityRequest(commentPath(commentId), { method: 'DELETE' })
-    if (comments.value.length === 1 && commentPage.value > 1) commentPage.value -= 1
     if (editComment.value === commentId) editComment.value = null
     try {
       await loadComments()
@@ -318,8 +334,8 @@ function toggleScrap() {
               </div>
             </article>
             <section class="comments" aria-labelledby="comments-title">
-              <h2 id="comments-title" tabindex="-1">댓글 {{ commentInfo.count }}</h2>
-              <ul v-if="comments.length" class="comment-list">
+              <h2 id="comments-title" tabindex="-1">댓글 {{ commentInfo.count }} <small class="muted">최신순</small></h2>
+              <ul v-if="comments.length" id="comment-list" class="comment-list" :aria-busy="loadingMoreComments">
                 <li v-for="comment in comments" :key="comment.id">
                   <div class="comment-header">
                     <div class="comment-byline">
@@ -359,10 +375,12 @@ function toggleScrap() {
                 </li>
               </ul>
               <p v-else class="muted">아직 댓글이 없어요.</p>
-              <div v-if="commentInfo.previous || commentInfo.next" class="actions pagination">
-                <button type="button" :disabled="busy || !commentInfo.previous" @click="run(() => loadComments(commentPage - 1))">이전 댓글</button>
-                <span>{{ commentPage }}페이지</span>
-                <button type="button" :disabled="busy || !commentInfo.next" @click="run(() => loadComments(commentPage + 1))">다음 댓글</button>
+              <div v-if="comments.length" class="comment-more">
+                <p class="muted" role="status">{{ commentInfo.count }}개 중 {{ comments.length }}개 표시</p>
+                <button v-if="commentInfo.next" type="button" :disabled="busy" aria-controls="comment-list" @click="showMoreComments">
+                  {{ loadingMoreComments ? '댓글 불러오는 중…' : `댓글 ${Math.min(commentBatchSize, Math.max(1, commentInfo.count - comments.length))}개 더 보기` }}
+                  <span aria-hidden="true">⌄</span>
+                </button>
               </div>
               <form v-if="currentUser" class="comment-compose" @submit.prevent="saveComment()">
                 <div class="comment-compose-field">
@@ -650,6 +668,10 @@ button:disabled { opacity: 0.55; cursor: default; }
 .comment-compose small { grid-column: 1 / -1; }
 .notice { padding: 12px; background: #fff3ef; color: #7d2e1b; }
 .pagination { margin-top: 16px; }
+.comment-more { display: grid; gap: 8px; margin: 14px 0 20px; text-align: center; }
+.comment-more p { margin: 0; font-size: 12px; }
+.comment-more button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; border: 1px solid #cddbea; border-radius: 8px; background: #f5f8fc; color: #315980; font-weight: 600; }
+.comment-more button:hover:enabled { background: #eaf1f9; border-color: #9eb9d6; }
 @media (max-width: 540px) {
   .intro {
     padding-bottom: 76px;

@@ -57,6 +57,8 @@ def fake_client():
 class MemberAnalysisAPITests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='member')
+        from accounts.policies import policy_document, save_consent
+        save_consent(self.user, policy_document(), 'member')
         self.profile = create_profile(self.user)
         self.client = APIClient()
         self.client.credentials(

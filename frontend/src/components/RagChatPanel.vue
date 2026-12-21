@@ -5,27 +5,29 @@ import EvidenceChat from './EvidenceChat.vue'
 
 const props = defineProps({ companyId: Number, initialCaseId: Number })
 const cases = ref([])
+const company = ref(null)
 const selectedId = ref(null)
 const asOf = ref('')
 const today = ref('')
 const loading = ref(false)
 const error = ref('')
-const selected = computed(() => cases.value.find(item => item.case_id === selectedId.value))
-const hasCurrentCompany = computed(() => cases.value.some(item => item.company_id === props.companyId))
+const selected = computed(() => props.companyId ? (company.value?.years?.length ? company.value : null) : cases.value.find(item => item.case_id === selectedId.value))
 let generation = 0
 
 async function loadCases() {
   const owner = auth.user?.id
   const current = ++generation
   cases.value = []
+  company.value = null
   selectedId.value = null
   error.value = ''
   if (!owner) { loading.value = false; return }
   loading.value = true
   try {
-    const status = await authenticatedRequest('/api/radar/chat/')
+    const status = await authenticatedRequest(props.companyId ? `/api/radar/company-chat/?company_id=${props.companyId}` : '/api/radar/chat/')
     if (current !== generation || owner !== auth.user?.id) return
-    cases.value = status.cases || []
+    cases.value = (status.cases || []).filter(item => !props.companyId || item.company_id === props.companyId)
+    company.value = status.company || null
     today.value = status.today
     asOf.value = status.today
     selectedId.value = cases.value.find(item => item.case_id === props.initialCaseId)?.case_id
@@ -35,7 +37,7 @@ async function loadCases() {
   } finally { if (current === generation) loading.value = false }
 }
 
-watch(() => auth.user?.id, loadCases, { immediate: true })
+watch(() => [auth.user?.id, props.companyId], loadCases, { immediate: true })
 watch(() => props.initialCaseId, (id) => { if (cases.value.some(item => item.case_id === id)) selectedId.value = id })
 onBeforeUnmount(() => { ++generation })
 </script>
@@ -43,7 +45,7 @@ onBeforeUnmount(() => { ++generation })
 <template>
   <section id="rag-chat" class="rag-chat-panel" aria-labelledby="rag-title">
     <header class="rag-header"><div><span class="rag-eyebrow">공시 근거 AI 채팅</span><h2 id="rag-title">공시에서 궁금한 점을 검색해 보세요</h2>
-      <p>질문을 입력하면 선택한 자료에서 근거를 찾아 답합니다. 답변마다 연결된 공시를 함께 확인할 수 있습니다.</p></div></header>
+      <p>선택 기업의 공시 본문과 검증된 재무 자료에서 답을 찾습니다. 사업 변화 사례가 없어도 질문할 수 있습니다.</p></div></header>
     <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
     <p v-else-if="!auth.user"><a href="/login">로그인</a> 후 근거 채팅을 이용할 수 있습니다.</p>
     <p v-if="loading" role="status">검색 가능한 승인 자료를 불러오고 있습니다.</p>
@@ -55,10 +57,10 @@ onBeforeUnmount(() => { ++generation })
         </select></label>
         <label>공시 자료 기준일<input v-model="asOf" type="date" :max="today" /></label>
       </div>
-      <p v-if="cases.length && !hasCurrentCompany" class="scope-notice">현재 기업에는 검색 가능한 승인 사례가 없습니다. 위 목록에서 다른 기업의 승인 자료를 직접 선택해 질문할 수 있습니다.</p>
-      <EvidenceChat v-if="selected && asOf" :key="selected.case_id" :candidate="selected" :as-of="asOf" :data-version="JSON.stringify(selected)" />
-      <div v-else class="empty-chat"><span aria-hidden="true">IR</span><h3>{{ cases.length ? '검색할 공시 자료를 선택해 주세요' : '검색할 승인 자료를 준비하고 있습니다' }}</h3>
-        <p>{{ cases.length ? '기업·사례를 고르면 질문 입력창이 열립니다. 추천 카드의 ‘이 사례로 근거 채팅 시작’으로도 바로 이동할 수 있습니다.' : '승인되지 않은 공시를 근거로 답변하지 않습니다. 자료 검토가 완료되면 이곳에서 질문할 수 있습니다.' }}</p>
+      <div v-if="company && selected" class="source-controls"><label>공시 자료 기준일<input v-model="asOf" type="date" :max="today" /></label></div>
+      <EvidenceChat v-if="selected && asOf" :key="selected.case_id || selected.company_id" :candidate="selected" :as-of="asOf" :data-version="JSON.stringify(selected)" :company-mode="Boolean(companyId)" />
+      <div v-else class="empty-chat"><span aria-hidden="true">IR</span><h3>{{ cases.length ? '검색할 공시 자료를 선택해 주세요' : '이 기업의 수집된 공시가 아직 없습니다' }}</h3>
+        <p>{{ cases.length ? '사례를 고르면 해당 사례의 근거에 질문할 수 있습니다.' : '사업보고서 또는 감사보고서를 수집하면 기업 공시 채팅을 사용할 수 있습니다.' }}</p>
       </div>
     </template>
   </section>

@@ -1,7 +1,11 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import officeImage from '../assets/auth-deep-blue.png'
-import { login, signup as register } from '../auth'
+import googleMark from '../assets/social/google-signin.png'
+import kakaoMark from '../assets/social/kakao-symbol.svg'
+import { login, signup as register, startSocialLogin } from '../auth'
+import { apiRequest } from '../api'
+import ConsentFields from '../components/ConsentFields.vue'
 
 const props = defineProps({
   signup: Boolean,
@@ -11,6 +15,40 @@ const message = ref('')
 const mismatch = ref(false)
 const pending = ref(false)
 const fields = ref({})
+const consent = ref({})
+const consentComplete = computed(() => consent.value.terms_accepted && consent.value.privacy_accepted && consent.value.cookies_accepted && consent.value.document_hash)
+const socialProviders = ref({ google: false, kakao: false })
+const socialLoading = ref(true)
+const socialLoadError = ref(false)
+
+async function loadSocialProviders() {
+  socialLoading.value = true
+  socialLoadError.value = false
+  try {
+    socialProviders.value = (await apiRequest('/api/accounts/social/providers/')).providers
+  } catch {
+    socialLoadError.value = true
+  } finally {
+    socialLoading.value = false
+  }
+}
+onMounted(loadSocialProviders)
+
+async function socialLogin(provider) {
+  if (pending.value) return
+  if (props.signup && !consentComplete.value) { message.value = '먼저 아래 약관·개인정보·필수 쿠키 내용을 확인하고 동의해 주세요.'; return }
+  pending.value = true
+  message.value = ''
+  try {
+    const requested = new URLSearchParams(window.location.search).get('next') || '/companies'
+    const next = /^\/(?:companies(?:\/compare|\/\d+)?|mypage(?:\/company|\/reports\/\d+)?|insights(?:\/new|\/\d+(?:\/edit)?)?)$/.test(requested) ? requested : '/companies'
+    const result = await startSocialLogin(provider, next, props.signup ? consent.value : { login_only: true })
+    window.location.assign(result.authorization_url)
+  } catch (error) {
+    message.value = error.message || '간편 로그인을 시작하지 못했습니다. 다시 시도해 주세요.'
+    pending.value = false
+  }
+}
 
 document.title = `${title} | Industry Radar`
 
@@ -36,7 +74,8 @@ async function submit(event) {
   try {
     const payload = { login_id: form.get('login_id'), password: form.get('password') }
     if (props.signup) {
-      await register({ ...payload, email: form.get('email'), password_confirm: form.get('password_confirm') })
+      if (!consentComplete.value) throw new Error('약관·개인정보·필수 쿠키 내용을 확인하고 동의해 주세요.')
+      await register({ ...payload, email: form.get('email'), password_confirm: form.get('password_confirm'), ...consent.value })
       window.location.assign('/login?registered=1')
     } else {
       await login(payload)
@@ -59,6 +98,20 @@ async function submit(event) {
 
 if (!props.signup && new URLSearchParams(window.location.search).get('registered') === '1') {
   message.value = '회원가입이 완료되었습니다. 로그인해 주세요.'
+}
+const socialError = new URLSearchParams(window.location.search).get('social_error')
+if (socialError) {
+  message.value = socialError === 'cancelled' ? '간편 로그인을 취소했습니다. 다시 시작할 수 있습니다.'
+    : '간편 로그인을 완료하지 못했습니다. 로그인 버튼을 눌러 다시 시작해 주세요.'
+  const clean = new URL(window.location.href)
+  clean.searchParams.delete('social_error')
+  window.history.replaceState(null, '', clean.pathname + clean.search)
+}
+if (new URLSearchParams(window.location.search).get('consent_withdrawn') === '1') {
+  message.value = '개인정보 동의를 철회하고 로그아웃했습니다. 기존 데이터는 자동 삭제되지 않으며 삭제 요청 방법은 개인정보 안내에서 확인할 수 있습니다.'
+}
+if (props.signup && new URLSearchParams(window.location.search).get('social_signup') === '1') {
+  message.value = '아직 가입되지 않은 소셜 계정입니다. 약관·개인정보·쿠키 안내에 동의한 뒤 아래 간편 로그인 버튼으로 가입해 주세요. 아이디·비밀번호 입력은 필요 없습니다.'
 }
 </script>
 
@@ -124,10 +177,26 @@ if (!props.signup && new URLSearchParams(window.location.search).get('registered
             />
             <small v-if="fields.password_confirm" class="feedback">{{ fields.password_confirm.join(' ') }}</small>
           </label>
-          <button type="submit" :disabled="pending" :aria-busy="pending">{{ pending ? '처리 중…' : title }}</button>
+          <ConsentFields v-if="signup" v-model="consent" />
+          <button type="submit" :disabled="pending || (signup && !consentComplete)" :aria-busy="pending">{{ pending ? '처리 중…' : title }}</button>
           <p v-if="message" id="auth-feedback" class="feedback" role="alert">{{ message }}</p>
         </form>
 
+        <section class="social-login" aria-label="간편 로그인">
+          <div class="social-divider"><span>또는 간편 로그인</span></div>
+          <button class="social-button google" type="button" :disabled="pending || socialLoading || !socialProviders.google" @click="socialLogin('google')">
+            <span class="social-mark google-mark" aria-hidden="true"><img :src="googleMark" alt="" width="40" height="40" /></span>
+            <span>Google로 계속하기</span>
+          </button>
+          <button class="social-button kakao" type="button" :disabled="pending || socialLoading || !socialProviders.kakao" @click="socialLogin('kakao')">
+            <img class="social-mark" :src="kakaoMark" alt="" aria-hidden="true" width="20" height="20" />
+            <span>카카오로 계속하기</span>
+          </button>
+          <p v-if="socialLoading" class="field-hint" role="status">간편 로그인을 확인하고 있습니다.</p>
+          <p v-else-if="socialLoadError" class="field-hint" role="alert">간편 로그인을 확인하지 못했습니다. <button class="social-retry" type="button" @click="loadSocialProviders">다시 확인</button></p>
+          <p v-else-if="!socialProviders.google && !socialProviders.kakao" class="field-hint">간편 로그인은 준비 중입니다. 아이디로 로그인할 수 있습니다.</p>
+          <p v-else class="field-hint">처음 이용하면 계정이 생성됩니다. 기존 아이디 계정과는 별도로 관리됩니다.</p>
+        </section>
         <p v-if="signup" class="switch-page">이미 계정이 있으신가요? <a href="/login">로그인</a></p>
         <p v-else class="switch-page">계정이 없으신가요? <a href="/signup">회원가입</a></p>
       </div>
@@ -136,6 +205,17 @@ if (!props.signup && new URLSearchParams(window.location.search).get('registered
 </template>
 
 <style scoped>
+.social-login { margin-top: 24px; }
+.social-divider { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: #6c7b8e; font-size: 12px; }
+.social-divider::before, .social-divider::after { content: ''; height: 1px; background: #dfe5ed; flex: 1; }
+.social-login .social-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; margin-top: 10px; border: 1px solid #cdd4dc; border-radius: 6px; background: white; color: #1f2937; font: inherit; font-weight: 600; cursor: pointer; }
+.social-mark { display: block; flex: 0 0 20px; width: 20px; height: 20px; object-fit: contain; }
+.google-mark { position: relative; overflow: hidden; }
+.google-mark img { position: absolute; width: 40px; height: 40px; max-width: none; left: -10px; top: -10px; }
+.social-login .kakao { background: #fee500; border-color: #fee500; color: #191919; }
+.social-login .social-button:disabled { opacity: .5; cursor: not-allowed; }
+.social-login .social-retry { display: inline; width: auto; min-height: 0; padding: 2px 6px; background: transparent; color: #315c8b; font: inherit; text-decoration: underline; }
+.social-login .field-hint { line-height: 1.7; font-size: 12px; }
 .auth-page {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);

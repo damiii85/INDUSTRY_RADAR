@@ -79,7 +79,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.exceptions.exception_handler",
     "DEFAULT_THROTTLE_RATES": {"auth": "20/min"},
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.ConsentJWTAuthentication",
     ],
     # Public company views must explicitly declare AllowAny.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -113,8 +113,25 @@ JWT_REFRESH_COOKIE_PATH = "/api/accounts/"
 JWT_REFRESH_COOKIE_SECURE = not DEBUG
 JWT_REFRESH_COOKIE_SAMESITE = "Lax"
 
-# Read by the future Google callback service; never sent to the client.
+# Server-side OAuth credentials; never sent to the client.
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
+KAKAO_CLIENT_ID = os.getenv("KAKAO_CLIENT_ID", "")
+KAKAO_CLIENT_SECRET = os.getenv("KAKAO_CLIENT_SECRET", "")
+KAKAO_REDIRECT_URI = os.getenv("KAKAO_REDIRECT_URI", "")
+PRIVACY_OPERATOR_NAME = os.getenv('PRIVACY_OPERATOR_NAME', 'INDUSTRY RADAR 프로젝트 팀').strip()
+PRIVACY_CONTACT_EMAIL = os.getenv('PRIVACY_CONTACT_EMAIL', '').strip()
 CSRF_FAILURE_VIEW = "common.exceptions.csrf_failure"
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {'social_callback': {'()': 'common.logging.RedactSocialCallback'}},
+    'handlers': {'safe_server': {
+        'class': 'logging.StreamHandler', 'filters': ['social_callback'],
+    }},
+    'loggers': {'django.server': {
+        'handlers': ['safe_server'], 'level': 'INFO', 'propagate': False,
+    }},
+}

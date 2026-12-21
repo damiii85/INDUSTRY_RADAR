@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 from .models import AccountProfile, MemberCompanyProfile
+from .policies import has_current_consent, save_consent, validate_acceptance
 
 User = get_user_model()
 
@@ -22,7 +23,19 @@ class StrictSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
-class SignupSerializer(StrictSerializer):
+class ConsentInput(StrictSerializer):
+    terms_accepted = serializers.BooleanField()
+    privacy_accepted = serializers.BooleanField()
+    cookies_accepted = serializers.BooleanField()
+    policy_version = serializers.CharField(max_length=40)
+    document_hash = serializers.CharField(max_length=64)
+
+    def validate(self, attrs):
+        validate_acceptance(attrs)
+        return attrs
+
+
+class SignupSerializer(ConsentInput):
     login_id = serializers.RegexField(
         regex=r"\A[a-z0-9]+\Z",
         max_length=150,
@@ -44,6 +57,7 @@ class SignupSerializer(StrictSerializer):
         return value
 
     def validate(self, attrs):
+        super().validate(attrs)
         if attrs["password"] != attrs["password_confirm"]:
             raise serializers.ValidationError({"password_confirm": ["비밀번호가 일치하지 않습니다."]})
         candidate = User(username=attrs["login_id"], email=attrs["email"])
@@ -55,6 +69,9 @@ class SignupSerializer(StrictSerializer):
 
     def create(self, validated_data):
         data = dict(validated_data)
+        document = validate_acceptance(data)
+        for key in ConsentInput().fields:
+            data.pop(key)
         data.pop("password_confirm")
         data["username"] = data.pop("login_id")
         nickname = "탐색자_" + secrets.token_hex(4)
@@ -62,6 +79,7 @@ class SignupSerializer(StrictSerializer):
             with transaction.atomic():
                 user = User.objects.create_user(**data)
                 AccountProfile.objects.create(user=user, nickname=nickname)
+                save_consent(user, document, 'signup')
         except IntegrityError as exc:
             if not User.objects.filter(username=data["username"]).exists():
                 raise
@@ -99,10 +117,14 @@ class UserSerializer(serializers.ModelSerializer):
     login_id = serializers.CharField(source="username", read_only=True)
     nickname = serializers.SerializerMethodField()
     can_change_nickname = serializers.SerializerMethodField()
+    requires_consent = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "login_id", "email", "nickname", "can_change_nickname"]
+        fields = ["id", "login_id", "email", "nickname", "can_change_nickname", "requires_consent"]
+
+    def get_requires_consent(self, user):
+        return not has_current_consent(user)
 
     def get_can_change_nickname(self, user):
         return not AccountProfile.objects.filter(

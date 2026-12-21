@@ -68,6 +68,7 @@ class MemberCompanyProfile(models.Model):
 class SocialAccount(models.Model):
     class Provider(models.TextChoices):
         GOOGLE = "google", "Google"
+        KAKAO = "kakao", "Kakao"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
@@ -84,7 +85,29 @@ class SocialAccount(models.Model):
                 name="unique_social_provider_subject",
             ),
             models.CheckConstraint(
-                condition=models.Q(provider="google"),
-                name="social_provider_google",
+                condition=models.Q(provider__in=["google", "kakao"]),
+                name="social_provider_supported",
             ),
         ]
+
+
+class SocialLoginAttempt(models.Model):
+    state_hash = models.CharField(max_length=64, unique=True)
+    provider = models.CharField(max_length=20, choices=SocialAccount.Provider.choices)
+    code_verifier = models.CharField(max_length=128, blank=True)
+    return_path = models.CharField(max_length=500, default='/companies')
+    expires_at = models.DateTimeField()
+    consumed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    consent_document = models.JSONField(default=dict)
+
+
+class MemberConsent(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name='consent_records')
+    policy_version = models.CharField(max_length=40)
+    document_hash = models.CharField(max_length=64)
+    document = models.JSONField()
+    source = models.CharField(max_length=20)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
