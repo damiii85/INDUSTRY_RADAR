@@ -1,6 +1,21 @@
 # Vercel 프론트 + AWS EC2 API·Docker DB
 
-현재 단계는 서버 준비다. 사용자가 서울 리전에 Ubuntu EC2를 생성하고 SSH 접속을 확인했다. 크레딧 화면의 잔액은 $0이며 EC2 무료 혜택 적용 여부는 미확인이다. 도메인은 아직 없다. 이 문서의 예시 도메인으로 실제 공개 배포하지 않는다.
+Vercel 프론트와 서울 리전 Ubuntu EC2의 API·Docker DB를 연결하는 구성이다. 구매 도메인 대신 무료 DNS 호스트를 사용한다. 크레딧 화면의 잔액은 $0이며 EC2 무료 혜택 적용 여부는 미확인이다. 아래 예시 도메인은 실제 주소와 구분한다.
+
+## 연결에 사용하는 실제 주소
+
+| 구분 | 값 |
+|---|---|
+| Vercel 프로젝트 | `industry-radar` |
+| 고정 프론트 주소 | `https://industry-radar-opal.vercel.app` |
+| API HTTPS 호스트 | `https://3-37-55-176.sslip.io` |
+| API 코드 기준 | 병합한 master `d82cd01` |
+| EC2 릴리스 | `/home/ubuntu/industry-radar/releases/d82cd01` |
+| 운영 환경변수 | `/home/ubuntu/industry-radar/shared/production.env` — Git 제외 |
+
+API는 구매 도메인 대신 현재 EC2 IP에 연결되는 sslip.io 호스트를 사용한다. EC2 중지/재시작으로 공인 IP가 바뀌면 API 호스트·인증서·프론트 rewrite도 다시 맞춰야 한다. 별도 Elastic IP나 유료 DNS 자원은 생성하지 않았다.
+
+Vercel CLI 69.6.1의 첫 배포는 자동으로 Production에 배정됐다. 이후 정식 갱신은 `frontend`에서 `npx vercel@69.6.1 --prod`로 수행한다. CLI가 만든 `.env.local`의 OIDC 토큰과 `.vercel` 정보는 `frontend/.gitignore`로 제외하며 파일 내용을 공유하거나 EC2에 전달하지 않는다.
 
 ## 최종 구조
 
@@ -84,7 +99,15 @@ GitLab은 SSAFY 자체 호스트 `lab.ssafy.com`이다. Vercel의 일반 Git 연
 
 집 PC의 기존 587건 DB는 유지한다. 현재 전체 백업 `temp/backups/after-develop-301559a.dump`는 개인 PC 보존용이며 계정·세션 등의 회원 데이터도 포함할 수 있다. 공개 서버에는 데이터 범위와 계정/검토자 FK 처리를 정한 뒤 공개 기업·공시 데이터만 별도 새 DB로 이전한다. 팀원용 57건 백업으로 집 DB를 덮어쓰지 않는다.
 
-개인 PC 간 복원은 [DB 이전 안내](DB_TRANSFER.md), 현재 데이터 구분은 [팀원 데이터 안내](TEAM_DATA_RESTORE.md)를 따른다. 공개 데이터 선별 export/import는 이 배포 연결 작업에서 새로 실행하지 않았다. 원문 파일은 DB dump에 포함되지 않으므로 별도 보관/이전이 필요하다.
+개인 PC 간 전체 복원은 [DB 이전 안내](DB_TRANSFER.md), 현재 데이터 구분은 [팀원 데이터 안내](TEAM_DATA_RESTORE.md)를 따른다. 이번에는 사용자가 기업·공시·공개 분석만 이전하고 계정·게시물은 새로 시작하도록 선택했다. `export_public_data`는 공개 모델 12개만 허용하고 검토자 계정 FK를 제외한다. 기존 승인 상태를 바꾸거나 원본 DB를 수정하지 않는다.
+
+```sh
+python backend/manage.py export_public_data --output temp/public-data.jsonl.gz
+```
+
+출력 파일은 덮어쓰지 않는다. JSONL은 한 행씩 읽을 수 있어 1GB 서버에서 전체 JSON을 메모리에 올리는 문제를 피한다. 복원 대상은 migration을 적용한 별도 빈 DB여야 하며, 파일 해시와 모델 allowlist·건수를 확인한 뒤 Django `loaddata`로 읽는다. 전체 DB 덤프를 선별 fixture 대신 쓰지 않는다.
+
+원문 ZIP은 fixture에 포함되지 않는다. 보고서에 연결된 원문만 상대 경로와 SHA256을 확인해 따로 전달한다. `PUBLIC_RAW_DIR`을 원문 디렉터리로 설정하면 AWS용 Compose가 `/app/data/raw`에 읽기 전용으로 연결한다. 운영 수집·원문 변경 작업은 별도 관리 절차로 진행한다.
 
 Vercel을 통해 소셜 로그인을 할 때 callback은 **프론트 주소**로 등록한다. 실제 값으로 소셜 콘솔과 EC2의 운영 환경변수를 함께 맞춘다.
 
@@ -97,7 +120,7 @@ KAKAO_REDIRECT_URI=https://radar-demo.vercel.app/api/accounts/kakao/callback/
 
 먼저 정책·기업 검색·일반 로그인·CSRF·refresh·로그아웃을 확인한 뒤 제공자 설정을 추가한다. AI 호출은 별도 동의·지원 모델·계정 할당량을 확인한 다음 실행한다. 팀 문의 주소·삭제 절차·외부 AI 처리 조건은 공개 운영 전에 확정한다.
 
-EC2 자원과 SSH 접속은 준비됐으나 Vercel 프로젝트, DNS, 인증서, 외부 프록시의 쿠키와 장시간 AI 응답 검증은 아직 완료하지 않았다.
+Vercel 프로젝트와 AWS HTTPS API·새 DB는 준비됐다. 소셜 제공자·외부 AI 키는 아직 비워 두었으며 팀 문의 주소·외부 처리 조건·실제 가입/소셜/AI 시나리오는 공개 운영 전에 확정·검증해야 한다.
 
 ## 이번에 확인한 범위
 
@@ -107,6 +130,16 @@ EC2에서는 Docker 29.1.3, Compose 2.40.3, Docker/Nginx 서비스 active를 확
 
 원격 develop을 다시 fetch해 `301559a`임을 확인한 뒤 로컬 배포 변경을 포함한 API 코드 173개 파일을 별도 archive로 전달했다. 서버 릴리스 경로는 `/home/ubuntu/industry-radar/releases/301559a-prep-20261222`다. `.env`·DB·원문·SSH 키는 archive에 넣지 않았고 전송 전후 SHA256이 일치했다. 이 경로는 Git clone이 아니라 스냅샷이므로 이후 갱신은 새 릴리스 전달이나 정식 Git 배포로 진행한다.
 
-EC2에서 `industry-radar:api-301559a-prep` 이미지 빌드를 완료했다. 외부 네트워크를 끈 임시 컨테이너에서 배포 설정·경로 테스트 10개가 통과했다. 임시 컨테이너는 제거했으며 서비스용 웹·DB 컨테이너는 아직 시작하지 않았다. 운영 `.env` 생성, 공개 데이터 선별 이전, HTTPS와 Vercel 연결이 남아 있다.
+EC2에서 초기 검증 이미지와 정식 master `d82cd01` API 이미지 빌드를 완료했다. 네트워크를 끈 임시 컨테이너의 설정·경로 검사 10개가 통과했다. 현재 서비스용 웹·DB는 별도 `industry-radar-deploy` 프로젝트에서 실행하며 DB 포트는 공개하지 않는다.
+
+기업 121개·공시 587건·출처 블록 109,677개를 포함한 공개 레코드 110,520개를 새 DB에 복원했다. 모델별 건수와 원문 587개 SHA256이 원본과 일치했다. 계정·게시물·회원 분석/저장 보고서는 0건이며 검토자 계정 참조는 제외했다. 일부 분석/사례는 미승인 상태도 있으므로 이 숫자를 전체 승인 수로 해석하지 않는다. 원래 검토 상태는 유지했다.
+
+대용량 JSON 전체 검사는 1GB 서버에서 swap을 많이 사용해 중단했고, Django JSONL 스트리밍으로 바꿨다. 줄 단위 복원 프로세스의 관측 메모리는 약 53MiB였다. 비공개 모델 제외·기존 파일 보존·압축 JSONL 왕복 검사 3개와 프론트 기존 검사 5개가 통과했다.
+
+운영 비밀값은 EC2의 새 `shared/production.env`에 600 권한으로 생성했다. master 릴리스 파일을 유지하면서 `shared/compose.runtime.yml`로 공시 원문을 읽기 전용 연결했다. 실행 명령에는 기본 Compose·AWS override와 이 runtime override를 함께 전달한다. 새 배포 버전에서는 `compose.aws.yml`의 `PUBLIC_RAW_DIR` 설정을 사용해 같은 연결을 재현할 수 있다.
+
+Let's Encrypt 인증서는 2027-03-21까지 유효하며 certbot timer와 Nginx reload hook을 등록했다. 개인 이메일을 CA 등록에 제공하지 않았다. 실제 HTTPS `/healthz`, 공개 회사 121개 조회, 비회원 session-status의 쿠키 미생성, Nginx·Compose healthcheck를 확인했다. 운영 `check --deploy`는 기존 HSTS 권장 경고 2개만 남는다.
+
+Vercel 고정 주소에서 홈·JS·기업 비교·저장 보고서·로그인/가입·정책·동의 관리의 직접 접속이 200이다. `/api/` 프록시의 끝 슬래시를 별도 rewrite로 보존해 Django 주소가 404로 빠지는 문제를 수정했다. 없는 API·자산은 404를 유지한다. 실제 기업 121개 조회와 상세/보고서 응답, no-store, Secure CSRF 쿠키, 허용 프론트 Origin의 인증 단계 진입(잘못된 계정 401)과 다른 Origin 차단(403)을 확인했다. 실제 계정 생성이나 유료 AI 호출은 대신 수행하지 않았다.
 
 공식 자료: [AWS 플랜과 크레딧](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [Vercel rewrites](https://vercel.com/docs/routing/rewrites), [Vercel 프록시 제한](https://vercel.com/docs/limits#proxied-request-timeout), [Vercel GitLab 연결](https://vercel.com/docs/git/vercel-for-gitlab), [Vite 설정](https://vercel.com/docs/frameworks/frontend/vite).
