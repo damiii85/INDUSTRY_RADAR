@@ -1,6 +1,6 @@
 # 배포 공통 준비
 
-기준 코드는 `origin/develop`의 `301559a`다. 현재 선택한 방향은 [Vercel 프론트 + AWS EC2 API·Docker DB](DEPLOYMENT_AWS_VERCEL.md)다. EC2 생성·SSH·Docker 설치는 완료했으며 AWS 무료 혜택과 도메인은 미확정이다. 서비스 공개 배포는 아직 하지 않았다. 아래는 같은 서버에서 Vue와 API를 함께 제공할 때의 공통 구성이다. 개발용 `docker-compose.yml`과 기존 `.env`·DB는 유지한다.
+최초 준비는 `origin/develop`의 `301559a` 기준이며, 현재 [Vercel 프론트 + AWS EC2 API·Docker DB](DEPLOYMENT_AWS_VERCEL.md)를 실제 HTTPS 주소로 연결했다. API 실행 기준은 병합한 master `d82cd01`이다. AWS 무료 혜택은 미확인이며 구매 도메인 대신 무료 DNS 호스트를 사용한다. 소셜·AI 키와 운영 정책은 아직 미설정이다. 아래는 같은 서버에서 Vue와 API를 함께 제공할 때의 공통 구성이다. 개발용 `docker-compose.yml`과 기존 `.env`·DB는 유지한다.
 
 ## 실행 구조
 

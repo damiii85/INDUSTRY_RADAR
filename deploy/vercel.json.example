@@ -4,20 +4,69 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://api.example.com/api/:path*" },
-    { "source": "/companies", "destination": "/index.html" },
-    { "source": "/companies/compare", "destination": "/index.html" },
-    { "source": "/companies/:id(\\d+)", "destination": "/index.html" },
-    { "source": "/mypage", "destination": "/index.html" },
-    { "source": "/mypage/company", "destination": "/index.html" },
-    { "source": "/mypage/reports/:id(\\d+)", "destination": "/index.html" },
-    { "source": "/insights", "destination": "/index.html" },
-    { "source": "/insights/new", "destination": "/index.html" },
-    { "source": "/insights/:id(\\d+)", "destination": "/index.html" },
-    { "source": "/insights/:id(\\d+)/edit", "destination": "/index.html" },
-    { "source": "/login", "destination": "/index.html" },
-    { "source": "/signup", "destination": "/index.html" },
-    { "source": "/policies/:kind(privacy|terms|cookies)", "destination": "/index.html" },
-    { "source": "/privacy-settings", "destination": "/index.html" }
+    {
+      "source": "/api/:path*/",
+      "destination": "https://api.example.com/api/:path*/"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://api.example.com/api/:path*"
+    },
+    {
+      "source": "/companies",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/companies/compare",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/companies/:id(\\d+)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mypage",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mypage/company",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mypage/reports/:id(\\d+)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/insights",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/insights/new",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/insights/:id(\\d+)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/insights/:id(\\d+)/edit",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/policies/:kind(privacy|terms|cookies)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy-settings",
+      "destination": "/index.html"
+    }
   ]
 }
