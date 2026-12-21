@@ -6,6 +6,7 @@ import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
 import CompanyPerformance from '../components/CompanyPerformance.vue'
+import CompanyComparePage from './CompanyComparePage.vue'
 import CompanyResearchEvidence from '../components/CompanyResearchEvidence.vue'
 import RagChatPanel from '../components/RagChatPanel.vue'
 import { reportParagraphs } from '../utils/reportParagraphs'
@@ -15,6 +16,33 @@ const props = defineProps({
 })
 
 const company = ref(null)
+const companyMark = computed(() => {
+  const name = company.value?.name.replace(/^\s*(?:\(주\)|㈜|주식회사)\s*/, '').trim() || ''
+  return Array.from(name.match(/[\p{L}\p{N}]/gu) || []).slice(0, 2).join('').toUpperCase() || '▥'
+})
+const analysisTabs = [
+  { id: 'performance', label: '사업 실적' },
+  { id: 'revenue', label: '매출 구조' },
+  { id: 'research', label: '특허·산업 근거' },
+  { id: 'comparison', label: '우리 회사와 비교' },
+]
+const activeTab = ref('performance')
+
+function navigateTabs(event, index) {
+  const last = analysisTabs.length - 1
+  const destinations = {
+    ArrowLeft: index === 0 ? last : index - 1,
+    ArrowRight: index === last ? 0 : index + 1,
+    Home: 0,
+    End: last,
+  }
+  const destination = destinations[event.key]
+  if (typeof destination !== 'number') return
+  event.preventDefault()
+  const id = analysisTabs[destination].id
+  activeTab.value = id
+  document.getElementById(`report-tab-${id}`)?.focus({ preventScroll: true })
+}
 const reports = ref([])
 const years = computed(() => [...new Set(reports.value.map((report) => report.fiscal_year))].sort((a, b) => b - a))
 const year = ref(Number(new URLSearchParams(window.location.search).get('year')) || null)
@@ -88,7 +116,10 @@ async function loadCompany() {
   }
 }
 
-watch(() => props.companyId, loadCompany, { immediate: true })
+watch(() => props.companyId, () => {
+  activeTab.value = 'performance'
+  loadCompany()
+}, { immediate: true })
 watch(() => auth.user?.id, loadMemberProfile, { immediate: true })
 watch(year, (value) => {
   const params = new URLSearchParams(window.location.search)
@@ -111,8 +142,13 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
     <template v-else-if="company">
       <section class="panel company-summary" aria-labelledby="company-title">
         <div>
-          <p class="sample-label">OpenDART 기업 정보 · {{ statusLabels[company.analysis_status] }}</p>
-          <h1 id="company-title">{{ company.name }} <span>{{ company.stock_code || company.corp_code }}</span></h1>
+          <div class="company-identity">
+            <span class="company-mark" aria-hidden="true">{{ companyMark }}</span>
+            <div>
+              <p class="sample-label">OpenDART 기업 정보 · {{ statusLabels[company.analysis_status] }}</p>
+              <h1 id="company-title">{{ company.name }} <span>{{ company.stock_code || company.corp_code }}</span></h1>
+            </div>
+          </div>
           <dl>
             <div><dt>산업 분류</dt><dd>{{ company.industry_category || (company.industry_code ? `업종 코드 ${company.industry_code}` : '미확인') }}</dd></div>
             <div><dt>공개 분석 연도</dt><dd>{{ company.available_years.length ? `${company.available_years.join(', ')}년` : '공개 승인된 분석 없음' }}</dd></div>
@@ -158,23 +194,27 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
         <p v-else class="description">선택한 연도에 표시할 수 있는 원문 사업개요가 아직 준비되지 않았습니다.</p>
       </section>
 
-      <nav class="evidence-navigation" aria-label="기업 분석 순서와 구역 바로가기">
-        <a href="#financial-performance-title"><strong>사업 실적</strong></a>
-        <a href="#revenue-heading"><strong>매출 구조</strong></a>
-        <a href="#research-title"><strong>특허·산업 근거</strong></a>
-        <a href="#comparison-section-title"><strong>우리 회사와 비교</strong></a>
-      </nav>
+      <div class="evidence-navigation" role="tablist" aria-label="기업 분석">
+        <button v-for="(tab, index) in analysisTabs" :id="`report-tab-${tab.id}`" :key="tab.id" type="button" role="tab"
+          :aria-selected="activeTab === tab.id" :aria-controls="`report-panel-${tab.id}`"
+          :tabindex="activeTab === tab.id ? 0 : -1" @click="activeTab = tab.id" @keydown="navigateTabs($event, index)">
+          {{ tab.label }}
+        </button>
+      </div>
 
-      <CompanyPerformance :company-id="companyId" :year="report?.fiscal_year ?? null" />
-      <CompanyRevenue :company-id="companyId" :report-url="report?.source_url || ''" :report-year="report?.fiscal_year" />
-      <CompanyResearchEvidence :company-id="companyId" />
-      <section class="comparison-section" aria-labelledby="comparison-section-title">
-        <header class="comparison-heading">
-          <div><h2 id="comparison-section-title">우리 회사와 비교</h2><p>우리 회사의 특징을 정리하고, 과거 기업의 확장 사례와 근거를 살펴보세요.</p></div>
-          <a class="compare-action" :href="`/companies/compare?peer=${companyId}`">이 기업을 비교 대상으로 선택 <span aria-hidden="true">→</span></a>
-        </header>
+      <div v-show="activeTab === 'performance'" id="report-panel-performance" role="tabpanel" aria-labelledby="report-tab-performance" tabindex="0">
+        <CompanyPerformance :company-id="companyId" :year="report?.fiscal_year ?? null" />
+      </div>
+      <div v-show="activeTab === 'revenue'" id="report-panel-revenue" role="tabpanel" aria-labelledby="report-tab-revenue" tabindex="0">
+        <CompanyRevenue :company-id="companyId" :report-url="report?.source_url || ''" :report-year="report?.fiscal_year" />
+      </div>
+      <div v-show="activeTab === 'research'" id="report-panel-research" role="tabpanel" aria-labelledby="report-tab-research" tabindex="0">
+        <CompanyResearchEvidence :company-id="companyId" />
+      </div>
+      <section v-show="activeTab === 'comparison'" id="report-panel-comparison" class="comparison-section" role="tabpanel" aria-labelledby="report-tab-comparison" tabindex="0">
+        <CompanyComparePage :key="companyId" :initial-peer-id="companyId" embedded />
         <details class="panel member-context">
-          <summary>직접 입력한 회사 정보로 비교</summary>
+          <summary>직접 입력한 회사 정보로 AI 추천 받기</summary>
           <h3 id="member-context-title">비교 기준이 되는 우리 회사</h3>
           <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
           <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
@@ -203,17 +243,15 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
 
 <style scoped>
 .evidence-navigation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
-.evidence-navigation a { display: flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; padding: 10px; border: 1px solid #dce5f0; border-radius: 10px; background: white; color: #254d85; text-decoration: none; text-align: center; }
-.evidence-navigation a:hover { border-color: #9fb9df; background: #f8fbff; }
-.evidence-navigation strong { display: block; font-size: 14px; }
+.evidence-navigation button { min-height: 44px; padding: 10px; border: 1px solid #dce5f0; border-radius: 10px; background: white; color: #254d85; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.evidence-navigation button:hover { border-color: #9fb9df; background: #edf4ff; }
+.evidence-navigation button[aria-selected="true"] { border-color: #153b70; background: #153b70; color: white; box-shadow: 0 2px 5px #153b7026; }
+.evidence-navigation button:focus-visible { outline: 2px solid #315d91; outline-offset: 3px; }
+[role="tabpanel"] { min-block-size: calc(100dvh - 44px); display: flow-root; }
 .report-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; color: #475569; }
 .report-panel summary { cursor: pointer; font-weight: 600; }
 .overview-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.compare-action { display: inline-flex; padding: 10px 14px; gap: 8px; border-radius: 8px; background: #16437d; color: white; text-decoration: none; align-self: center; }
-.comparison-section { margin-top: 40px; padding-top: 28px; border-top: 1px solid #dbe4ef; }
-.comparison-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; align-items: flex-start; margin-bottom: 20px; }
-.comparison-heading h2 { font-size: 24px; letter-spacing: -.04em; }
-.comparison-heading p { margin: 8px 0 0; color: #64748b; font-size: 14px; line-height: 1.7; }
+.comparison-section { margin-top: 24px; }
 .member-context h3 { margin-top: 0; font-size: 18px; }
 .member-context h4 { margin-bottom: 0; font-size: 16px; }
 :deep(h2[id]) { scroll-margin-top: calc(var(--header-height, 64px) + 16px); }
@@ -259,6 +297,9 @@ dd { overflow-wrap: anywhere; }
   align-items: end;
   gap: 18px;
 }
+.company-identity { display: flex; align-items: center; gap: clamp(10px, 2vw, 16px); }
+.company-identity > div { min-width: 0; }
+.company-mark { display: grid; flex: 0 0 clamp(46px, 7vw, 64px); aspect-ratio: 1; place-items: center; border: 1px solid #d7e3f1; border-radius: 14px; background: #eff5fc; color: #183d6e; font-size: clamp(1rem, 3vw, 1.375rem); font-weight: 750; }
 
 .sample-label,
 .description {

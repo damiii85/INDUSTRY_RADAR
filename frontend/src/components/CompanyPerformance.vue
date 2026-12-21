@@ -19,6 +19,15 @@ const rate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
 const signedRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 const history = computed(() => [...(data.value?.history || [])].sort((a, b) => a.fiscal_year - b.fiscal_year))
 const peakRevenue = computed(() => Math.max(0, ...history.value.map(row => Number(row.revenue))))
+const operationSources = computed(() => [...new Set(
+  (data.value?.operations || []).map(item => item.source?.url).filter(Boolean)
+)])
+const researchRatio = computed(() => {
+  const fact = data.value?.operations?.find(item => item.label === '매출 대비 연구개발비' && item.unit === '%')
+  const value = fact?.value.trim().match(/^(\d+(?:\.\d+)?)\s*%?$/)
+  if (!value || Number(value[1]) > 100) return null
+  return { fact, percent: Number(value[1]) }
+})
 const operationGroups = computed(() => {
   const groups = new Map([
     ['연구개발', []], ['원재료·매입', []], ['생산·설비', []], ['기타 운영 지표', []],
@@ -69,6 +78,11 @@ function compactMoney(value, currency) {
 
 function percent(value, signed = false, unit = '%') {
   return value == null ? '비교 자료 없음' : `${(signed ? signedRate : rate).format(value)}${unit}`
+}
+
+function operationValue({ value, unit }) {
+  if (unit === '%') return value.endsWith('%') ? value : `${value}%`
+  return unit ? `${value} ${unit}` : value
 }
 </script>
 
@@ -137,16 +151,29 @@ function percent(value, signed = false, unit = '%') {
         <div class="operation-grid">
           <section v-for="[group, items] in operationGroups" :key="group">
             <h4>{{ group }}</h4>
-            <ul>
-              <li v-for="item in items" :key="item.key">
-                <strong>{{ item.label }}</strong>
-                <span class="operation-value">{{ item.value }}{{ item.unit === '%' && !item.value.endsWith('%') ? '%' : item.unit && item.unit !== '%' ? ` ${item.unit}` : '' }}</span>
-                <small v-if="item.scope">{{ item.scope }}</small>
-                <a :href="item.source.url" target="_blank" rel="noopener noreferrer" :aria-label="`${item.label} 공시 근거`">공시 <span aria-hidden="true">↗</span></a>
-              </li>
-            </ul>
+            <figure v-if="group === '연구개발' && researchRatio" class="research-share">
+              <div class="research-donut" :style="{ '--share': researchRatio.percent + '%' }">
+                <strong>{{ percent(researchRatio.percent) }}</strong>
+              </div>
+              <figcaption>
+                <strong>매출 대비 연구개발비</strong>
+                <small>{{ data.fiscal_year }}년<span v-if="researchRatio.fact.scope"> · {{ researchRatio.fact.scope }}</span></small>
+              </figcaption>
+            </figure>
+            <p v-else-if="group === '연구개발' && !items.some(item => item.label === '매출 대비 연구개발비')" class="research-missing">매출 대비 연구개발비 공시 비율 미확인</p>
+            <dl class="operation-facts">
+              <div v-for="item in items.filter(item => item !== researchRatio?.fact)" :key="item.key">
+                <dt>{{ item.label }}<small v-if="item.scope">{{ item.scope }}</small></dt>
+                <dd>{{ operationValue(item) }}</dd>
+              </div>
+            </dl>
           </section>
         </div>
+        <footer v-if="operationSources.length" class="operation-sources">
+          <a v-for="(url, index) in operationSources" :key="url" :href="url" target="_blank" rel="noopener noreferrer">
+            DART 사업보고서 보기<span v-if="operationSources.length > 1"> {{ index + 1 }}</span> <span aria-hidden="true">↗</span>
+          </a>
+        </footer>
       </section>
     </template>
   </section>
@@ -163,13 +190,22 @@ p, small { color: #475569; }
 dt { font-size: 0.9rem; color: #475569; }
 dd { font-size: 1.05rem; font-weight: 700; margin: 6px 0 0; overflow-wrap: anywhere; }
 .operations { margin-top: 24px; border-top: 1px solid #e2e8f0; }
-.operations ul { padding: 0; list-style: none; display: grid; gap: 8px; }
-.operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
-.operation-grid section { padding: 14px; border: 1px solid #e2e8f0; border-radius: 10px; }
-.operation-grid h4 { margin: 0 0 12px; }
-.operations li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e2e8f0; font-size: .875rem; overflow-wrap: anywhere; }
-.operation-value { font-weight: 700; grid-column: 1; }
-.operations li a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.operation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; gap: 14px; }
+.operation-grid section { padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.operation-grid h4 { margin: 0 0 14px; color: #163458; }
+.research-share { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; }
+.research-donut { display: grid; flex: 0 0 78px; height: 78px; place-items: center; border-radius: 50%; background: conic-gradient(#315d91 var(--share), #e0e8f3 0); }
+.research-donut strong { display: grid; width: 60px; height: 60px; place-items: center; border-radius: 50%; background: white; font-variant-numeric: tabular-nums; }
+.research-share figcaption { display: grid; gap: 4px; font-size: .875rem; }
+.research-missing { font-size: .875rem; }
+.operation-facts { margin: 0; }
+.operation-facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); align-items: start; gap: 8px; padding-block: 10px; border-top: 1px solid #e2e8f0; }
+.operation-facts dt { color: #243952; font-weight: 600; }
+.operation-facts dt small { display: block; margin-top: 4px; font-size: .78rem; font-weight: 400; line-height: 1.45; }
+.operation-facts dd { margin: 0; text-align: end; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.operation-sources { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.operation-sources a { padding: 8px 14px; border: 1px solid #cadaee; border-radius: 8px; background: #f4f7fb; font-size: .875rem; font-weight: 600; text-decoration: none; }
+.operation-sources a:hover { background: #e6effa; }
 .history { margin: 16px 0 0; }
 figure.history { padding: 16px; border-radius: 10px; background: #f4f7fb; }
 .history-bars { display: grid; gap: 10px; list-style: none; padding: 0; margin: 14px 0 0; }
