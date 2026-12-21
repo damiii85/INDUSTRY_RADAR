@@ -5,3 +5,5 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.api
     image: industry-radar:api-deploy
+    volumes:
+      - ${PUBLIC_RAW_DIR:-./data/raw}:/app/data/raw:ro
