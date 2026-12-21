@@ -21,6 +21,10 @@ class CompanyListView(ListAPIView):
         query.is_valid(raise_exception=True)
         params = query.validated_data
         companies = company_queryset()
+        if params['has_reports']:
+            companies = companies.filter(
+                businessreport__is_current=True, businessreport__is_withdrawn=False,
+            ).distinct()
         if params['q']:
             companies = companies.filter(
                 Q(name__icontains=params['q']) | Q(stock_code__icontains=params['q'])

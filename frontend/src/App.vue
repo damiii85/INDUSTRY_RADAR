@@ -2,6 +2,7 @@
 import { auth, restoreAuth } from './auth'
 import AppHeader from './components/AppHeader.vue'
 import AuthPage from './views/AuthPage.vue'
+import CompanyComparePage from './views/CompanyComparePage.vue'
 import CompanyDetailPage from './views/CompanyDetailPage.vue'
 import CompanySearchPage from './views/CompanySearchPage.vue'
 import CommunityPage from './views/CommunityPage.vue'
@@ -22,6 +23,7 @@ const authReady = restoreAuth()
     <AuthPage v-if="authPage" :signup="path === '/signup'" />
     <HomePage v-else-if="path === ''" />
     <CompanySearchPage v-else-if="path === '/companies'" />
+    <CompanyComparePage v-else-if="path === '/companies/compare'" />
     <CompanyDetailPage v-else-if="companyId" :company-id="Number(companyId)" />
     <MyPage v-else-if="path === '/mypage'" />
     <CommunityPage v-else-if="path === '/insights' || path === '/insights/new' || postId"

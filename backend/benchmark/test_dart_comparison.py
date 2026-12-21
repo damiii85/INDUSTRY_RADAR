@@ -1,0 +1,105 @@
+from datetime import date, datetime
+import hashlib
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from companies.models import Company
+from industry_radar.financials import financial_hash
+from industry_radar.models import (
+    BusinessCase, BusinessReport, CaseObservation, CompanyFinancialSnapshot, SourceBlock,
+)
+from industry_radar.parsing import PARSER_VERSION
+
+
+class DartComparisonTests(TestCase):
+    def setUp(self):
+        self.company = Company.objects.create(name='내 검색 기업', corp_code='00000001')
+        self.peer = Company.objects.create(name='다른 검색 기업', corp_code='00000002')
+        self.client = APIClient()
+        self.url = '/api/companies/compare/'
+
+    def report(self, company, year, receipt, *, scope='CFS', currency='KRW', revenue='1400'):
+        report = BusinessReport.objects.create(
+            company=company, fiscal_year=year, period_end=date(year, 12, 31), report_type='A001',
+            rcept_no=receipt, filed_at=timezone.make_aware(datetime(year + 1, 3, 20)),
+            source_url=f'https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt}',
+            active_parser_version=PARSER_VERSION,
+        )
+        accounts = {'revenue': {'current': revenue, 'previous': '1000'},
+                    'cost_of_sales': {'current': '900', 'previous': '800'}}
+        payload = {'currency': currency, 'accounts': accounts}
+        CompanyFinancialSnapshot.objects.create(
+            report=report, scope=scope, source_hash=financial_hash(payload), **payload,
+        )
+        return report
+
+    def compare(self, **options):
+        return self.client.get(self.url, {
+            'company_id': self.company.pk, 'peer_id': self.peer.pk, 'as_of': '2026-06-01', **options,
+        })
+
+    def test_default_compares_most_recent_common_year_and_same_scope(self):
+        self.report(self.company, 2023, '20240320000001')
+        self.report(self.peer, 2023, '20240320000002')
+        self.report(self.company, 2024, '20250320000001', revenue='1500')
+        self.report(self.peer, 2024, '20250320000002', revenue='1300')
+        self.report(self.peer, 2025, '20260320000002')
+
+        result = self.compare().data
+
+        self.assertEqual(result['fiscal_year'], 2024)
+        self.assertEqual(result['shared_years'], [2024, 2023])
+        self.assertEqual(result['company']['financial_metrics']['revenue'], '1500')
+        self.assertEqual(result['peer']['financial_metrics']['revenue'], '1300')
+        self.assertEqual(result['financial_comparison']['deltas']['revenue'], '200')
+        self.assertEqual(len(result['company']['coverage']), 5)
+
+    def test_scope_or_data_gap_cannot_produce_a_comparison_delta(self):
+        self.report(self.company, 2024, '20250320000001', scope='CFS')
+        self.report(self.peer, 2024, '20250320000002', scope='OFS')
+        response = self.compare()
+        self.assertEqual(response.data['financial_comparison']['status'], 'scope_mismatch')
+        self.assertIsNone(response.data['financial_comparison']['deltas'])
+
+        requested = self.compare(scope='CFS')
+        self.assertEqual(requested.data['financial_comparison']['status'], 'data_pending')
+        self.assertIsNone(requested.data['peer']['financial_metrics'])
+
+    def test_catalogue_company_without_reports_can_still_be_selected(self):
+        self.report(self.company, 2024, '20250320000001')
+        response = self.compare()
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data['fiscal_year'])
+        self.assertEqual(response.data['available_years'], [2024])
+        self.assertIsNone(self.compare(year=2024).data['peer']['report'])
+
+    def test_same_company_is_rejected(self):
+        self.assertEqual(self.compare(peer_id=self.company.pk).status_code, 400)
+
+    def test_timeline_uses_approved_citations_at_cutoff(self):
+        report = self.report(self.company, 2025, '20260320000001')
+        self.report(self.peer, 2025, '20260320000002')
+        quote = '해당 연도에 공급을 개시했다.'
+        block = SourceBlock.objects.create(
+            report=report, parser_version=PARSER_VERSION, block_key='b000001', order=1,
+            kind='paragraph', text=quote, text_sha256=hashlib.sha256(quote.encode()).hexdigest(),
+            review_state='ready',
+        )
+        case = BusinessCase.objects.create(
+            company=self.company, case_key='test-case', title='공급 사례', existing_business='설비',
+            expansion_business='신제품', review_status='approved', is_active=True,
+        )
+        CaseObservation.objects.create(
+            report=report, case=case, event_key='supply', product_label='신제품',
+            change_kind='business_changes', stage='production_supply', review_status='approved',
+            event_date={'value': '2025', 'precision': 'year'}, summary=quote,
+            evidence=[{'source_block_id': block.pk, 'quote': quote}],
+        )
+
+        response = self.compare()
+        self.assertEqual(response.data['company']['changes'][0]['citations'][0]['quote'], quote)
+        self.assertEqual(response.data['company']['coverage'][-1]['status'], 'reviewed_change')
+        past = self.compare(year=2025, as_of='2026-01-31')
+        self.assertEqual(past.data['company']['changes'], [])

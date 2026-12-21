@@ -5,6 +5,8 @@ import { auth, accountRequest } from '../auth'
 import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
 import CompanyRecommendations from '../components/CompanyRecommendations.vue'
 import CompanyRevenue from '../components/CompanyRevenue.vue'
+import CompanyPerformance from '../components/CompanyPerformance.vue'
+import CompanyComparePage from './CompanyComparePage.vue'
 import CompanyResearchEvidence from '../components/CompanyResearchEvidence.vue'
 import RagChatPanel from '../components/RagChatPanel.vue'
 import { reportParagraphs } from '../utils/reportParagraphs'
@@ -164,11 +166,13 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
       </section>
 
       <nav class="evidence-navigation" aria-label="기업 분석 순서와 구역 바로가기">
-        <a href="#revenue-heading"><span class="nav-number">01</span><span><strong>매출 구조</strong><small>확인된 사업별 실적</small></span></a>
+        <a href="#financial-performance-title"><span class="nav-number">01</span><span><strong>사업 실적</strong><small>매출·원가와 운영 지표</small></span></a>
         <a href="#research-title"><span class="nav-number">02</span><span><strong>특허·산업 근거</strong><small>기술 후보와 시장 흐름</small></span></a>
         <a href="#comparison-section-title"><span class="nav-number">03</span><span><strong>우리 회사와 비교</strong><small>특징 분석부터 근거 질문까지</small></span></a>
       </nav>
+      <p><a :href="`/companies/compare?peer=${companyId}`">이 기업을 비교 대상으로 선택</a></p>
 
+      <CompanyPerformance :company-id="companyId" :year="report?.fiscal_year ?? null" />
       <CompanyRevenue :company-id="companyId" :report-url="report?.source_url || ''" :report-year="report?.fiscal_year" />
       <CompanyResearchEvidence :company-id="companyId" />
       <section class="comparison-section" aria-labelledby="comparison-section-title">
@@ -176,7 +180,9 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
           <span class="section-number">03</span>
           <div><h2 id="comparison-section-title">우리 회사와 비교</h2><p>우리 회사의 특징을 정리하고, 과거 기업의 확장 사례와 근거를 살펴보세요.</p></div>
         </header>
-        <section class="panel member-context" aria-labelledby="member-context-title">
+        <CompanyComparePage :initial-peer-id="companyId" embedded />
+        <details class="panel member-context">
+          <summary>직접 입력한 회사 정보로 비교</summary>
           <h3 id="member-context-title">비교 기준이 되는 우리 회사</h3>
           <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
           <p v-else-if="!auth.user"><a href="/login">로그인</a>하고 회사 정보를 입력하면 이 화면에서 회사 특징을 분석할 수 있습니다.</p>
@@ -190,8 +196,8 @@ onBeforeUnmount(() => { controller?.abort(); ++memberSequence })
             <MemberAnalysisPanel :profile-version="memberProfile" :profile-loading="profileLoading" @updated="recommendationRefresh++" />
           </template>
           <p v-else>맞춤 분석에 사용할 회사 정보가 없습니다. <a href="/mypage">회사 정보 입력하기</a></p>
-        </section>
         <CompanyRecommendations :company-id="companyId" :refresh-key="recommendationRefresh" @ask-case="openCaseChat" />
+        </details>
         <RagChatPanel :company-id="companyId" :initial-case-id="chatCaseId" />
       </section>
     </template>

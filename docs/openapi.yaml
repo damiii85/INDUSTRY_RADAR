@@ -20,6 +20,206 @@ tags:
   description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/benchmark/strategy/:
+    post:
+      tags: [benchmark]
+      summary: 선택한 DART 기업 두 곳의 공시 근거로 AI 전략 추천
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [company_id, peer_id, external_ai_consent]
+              properties:
+                company_id: {type: integer, minimum: 1}
+                peer_id: {type: integer, minimum: 1}
+                year: {type: integer, minimum: 2015}
+                scope: {type: string, enum: [CFS, OFS]}
+                as_of: {type: string, format: date}
+                external_ai_consent: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: 신사업 후보·기존 개선 과제·누락 자료·실제 인용 출처. 사용자별 완료 캐시 재사용
+        '400':
+          description: 입력 또는 동의 검증 실패
+        '401':
+          description: 로그인 필요
+        '409':
+          description: 양 기업의 공통 연도 자료 부족 또는 AI 실행 중
+        '502':
+          description: 생성 결과의 스키마·인용·원문 변경 검증 실패
+        '503':
+          description: AI 공급자 또는 설정 오류
+        '504':
+          description: AI 요청 시간 초과
+  /api/accounts/me/analysis-target/:
+    get:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 조회
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: target 값은 기업 객체 또는 null
+        '401':
+          description: 인증 필요
+    put:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 등록
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company_id]
+              additionalProperties: false
+              properties:
+                company_id: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: target 값에 등록한 기업 객체 반환
+        '400':
+          description: 잘못된 입력
+        '401':
+          description: 인증 필요
+        '404':
+          description: 수집된 기업 원장에서 해당 ID를 찾을 수 없음
+    delete:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 해제
+      security: [{bearerAuth: []}]
+      responses:
+        '204':
+          description: 회원의 분석 대상 해제
+        '401':
+          description: 인증 필요
+  /api/companies/{id}/financials/:
+    get:
+      tags: [industry_radar]
+      summary: 연간 매출·원가, 매출 추이와 검증된 운영 근거 조회
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: year
+        in: query
+        schema: {type: integer, minimum: 2015}
+      - name: period
+        in: query
+        schema: {type: string, enum: [annual], default: annual}
+      - name: scope
+        in: query
+        schema: {type: string, enum: [CFS, OFS]}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 기준일의 유효 공시, 조건을 맞춘 재무 수치와 원문 근거. 조회 시 외부 호출 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, as_of, period, fiscal_year, status, financial_metrics, available_scopes, history, operations]
+                properties:
+                  company_id: {type: integer}
+                  as_of: {type: string, format: date}
+                  period: {type: string, enum: [annual]}
+                  fiscal_year: {type: integer, nullable: true}
+                  status: {type: string, enum: [ready, data_pending]}
+                  available_scopes:
+                    type: array
+                    items: {type: string, enum: [CFS, OFS]}
+                  financial_metrics:
+                    type: object
+                    nullable: true
+                    properties:
+                      scope: {type: string, enum: [CFS, OFS]}
+                      currency: {type: string}
+                      revenue: {type: string}
+                      previous_revenue: {type: string, nullable: true}
+                      revenue_growth_percent: {type: string, nullable: true}
+                      cost_of_sales: {type: string, nullable: true}
+                      cost_ratio_percent: {type: string, nullable: true}
+                      previous_cost_ratio_percent: {type: string, nullable: true}
+                      cost_ratio_change_pp: {type: string, nullable: true}
+                      comparison_status: {type: string, enum: [comparable, period_unverified]}
+                      source: {type: object}
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        fiscal_year: {type: integer}
+                        revenue: {type: string}
+                        url: {type: string, format: uri}
+                  operations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: {type: integer}
+                        label: {type: string}
+                        value: {type: string}
+                        unit: {type: string}
+                        scope: {type: string}
+                        source: {type: object}
+        '400':
+          description: 기준일 또는 쿼리 검증 실패
+        '404':
+          description: 등록되지 않은 기업
+  /api/companies/compare/:
+    get:
+      tags: [companies]
+      operationId: compare_dart_companies
+      summary: 사용자가 고른 서로 다른 DART 기업 두 곳을 비교
+      parameters:
+      - name: company_id
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: peer_id
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: year
+        in: query
+        schema: {type: integer, minimum: 2015}
+      - name: scope
+        in: query
+        schema: {type: string, enum: [CFS, OFS]}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 두 기업의 공개 공시·재무·운영지표와 승인 변화 이력. 조건이 맞는 지표의 비교 차이를 제공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, fiscal_year, available_years, shared_years, scope, available_scopes, industry_status, business_similarity, financial_comparison, company, peer]
+                properties:
+                  as_of: {type: string, format: date}
+                  fiscal_year: {type: integer, nullable: true}
+                  available_years: {type: array, items: {type: integer}}
+                  shared_years: {type: array, items: {type: integer}}
+                  scope: {type: string, enum: [CFS, OFS], nullable: true}
+                  available_scopes: {type: array, items: {type: string, enum: [CFS, OFS]}}
+                  industry_status: {type: string, enum: [code_match, code_differs, unavailable]}
+                  business_similarity: {type: object}
+                  financial_comparison: {type: object}
+                  company: {type: object}
+                  peer: {type: object}
+        '400':
+          description: 같은 기업을 선택했거나 비교 조건이 잘못됨
+        '404':
+          description: 기업 원장에 존재하지 않는 기업
   /api/companies/{id}/research-evidence/:
     get:
       tags: [industry_radar]

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { auth, accountRequest, updateNickname } from '../auth'
 import MemberAnalysisPanel from '../components/MemberAnalysisPanel.vue'
+import AnalysisTargetPicker from '../components/AnalysisTargetPicker.vue'
 
 const nickname = ref('')
 const company = reactive({ company_name: '', industry: '', business_description: '', interests: '' })
@@ -96,7 +97,7 @@ document.title = '마이페이지 | Industry Radar'
       <div class="content">
         <span class="intro-eyebrow">MY PROFILE</span>
         <h1>마이페이지</h1>
-        <p>계정 정보와 소속 기업 정보를 확인할 수 있어요.</p>
+        <p>계정 정보와 내 기업을 관리할 수 있어요.</p>
       </div>
     </header>
 
@@ -130,8 +131,9 @@ document.title = '마이페이지 | Industry Radar'
             <small v-if="errors.nickname" role="alert" class="field-error">{{ errors.nickname.join(' ') }}</small>
           </form>
         </section>
-        <section class="profile-card company-card" aria-labelledby="company-profile-title">
-          <div class="card-heading"><h2 id="company-profile-title">소속 기업 정보</h2><span class="section-tag">AI 추천에 사용</span></div>
+        <AnalysisTargetPicker :key="auth.user.id" />
+        <details class="profile-card company-card">
+          <summary>직접 입력한 회사 정보로 비교하기</summary>
           <p class="card-description">맞춤 분석에 사용할 정보를 입력해 주세요. 공개 가능한 내용만 작성해 주세요.</p>
           <p v-if="loading" role="status" class="loading-profile">불러오는 중…</p>
           <form v-else class="company-form" @submit.prevent="save('company')">
@@ -159,10 +161,10 @@ document.title = '마이페이지 | Industry Radar'
               <button type="button" class="secondary-button" :disabled="saving || loading" @click="loadCompany">다시 불러오기</button>
             </div>
           </form>
-        </section>
+          <MemberAnalysisPanel :profile-version="savedCompany" :dirty="!!companyDirty"
+            :profile-loading="loading" :profile-saving="saving" />
+        </details>
       </div>
-      <MemberAnalysisPanel v-if="auth.user" :profile-version="savedCompany" :dirty="!!companyDirty"
-        :profile-loading="loading" :profile-saving="saving" />
     </div>
     <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>

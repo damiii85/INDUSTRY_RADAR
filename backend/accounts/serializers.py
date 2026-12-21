@@ -91,6 +91,10 @@ class CompanyProfileSerializer(StrictSerializer):
     interests = serializers.CharField(max_length=200, allow_blank=True, default="")
 
 
+class AnalysisTargetSerializer(StrictSerializer):
+    company_id = serializers.IntegerField(min_value=1)
+
+
 class UserSerializer(serializers.ModelSerializer):
     login_id = serializers.CharField(source="username", read_only=True)
     nickname = serializers.SerializerMethodField()

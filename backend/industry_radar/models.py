@@ -178,6 +178,40 @@ class CaseObservation(models.Model):
         ]
 
 
+class CompanyFinancialSnapshot(models.Model):
+    report = models.ForeignKey(BusinessReport, on_delete=models.PROTECT)
+    scope = models.CharField(max_length=3, choices=[('CFS', '연결'), ('OFS', '별도')])
+    currency = models.CharField(max_length=3)
+    accounts = models.JSONField(default=dict)
+    source_hash = models.CharField(max_length=64)
+    collected_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['report', 'scope'], name='financial_report_scope_uq',
+        )]
+
+
+class ReportOperatingFact(models.Model):
+    block = models.ForeignKey(SourceBlock, on_delete=models.PROTECT)
+    unit_block = models.ForeignKey(
+        SourceBlock, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='operating_units',
+    )
+    metric_key = models.SlugField(max_length=80)
+    label = models.CharField(max_length=100)
+    reported_value = models.CharField(max_length=200)
+    unit = models.CharField(max_length=20, blank=True)
+    scope = models.CharField(max_length=180, blank=True)
+    row_index = models.PositiveSmallIntegerField()
+    column_index = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['block', 'metric_key'], name='operating_block_metric_uq',
+        )]
+
+
 class RevenueStructure(models.Model):
     """One explicitly reviewed accounting/classification basis for a period."""
 

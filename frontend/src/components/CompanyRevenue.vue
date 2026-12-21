@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRequest } from '../api'
+import { formatDisclosureNumber as number } from '../utils/disclosureNumbers'
 const props = defineProps({
   companyId: { type: Number, required: true },
   reportUrl: { type: String, default: '' },
@@ -14,17 +15,6 @@ const availableYears = computed(() => [...new Set(rows.value.map(row => row.peri
 const hasSelectedYear = computed(() => availableYears.value.includes(String(props.reportYear)))
 let requestId = 0
 let controller
-
-function number(value) {
-  if (value === null || value === undefined || value === '') return '—'
-  const text = String(value)
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return '확인 불가'
-  const [integer, fraction = ''] = text.split('.')
-  const remainder = fraction.replace(/0+$/, '')
-  const whole = BigInt(integer)
-  const sign = integer.startsWith('-') && whole === 0n && remainder ? '-' : ''
-  return sign + new Intl.NumberFormat('ko-KR').format(whole) + (remainder ? `.${remainder}` : '')
-}
 
 function unit(row) {
   if (row.currency !== 'KRW') return `${row.currency} · ${number(row.unit_multiplier)}배 단위`

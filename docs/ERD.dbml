@@ -478,9 +478,51 @@ Table industry_radar_companyevidencesnapshot {
 }
 
 TableGroup member_analysis {
+  accounts_accountprofile
   accounts_membercompanyprofile
   benchmark_memberanalysis
   benchmark_aiusageevent
+}
+
+Table accounts_accountprofile {
+  id bigint [pk, increment]
+  user_id integer [unique, not null, ref: > auth_user.id]
+  nickname varchar(20) [not null]
+  nickname_changed_at timestamptz [null]
+  analysis_company_id bigint [null, ref: > companies_company.id, note: '회원이 선택한 분석 대상']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table industry_radar_companyfinancialsnapshot {
+  id bigint [pk, increment]
+  report_id bigint [not null, ref: > industry_radar_businessreport.id]
+  scope varchar(3) [not null, note: 'CFS/OFS']
+  currency varchar(3) [not null]
+  accounts jsonb [not null, note: '검증된 당기·전기 매출 및 매출원가']
+  source_hash varchar(64) [not null]
+  collected_at timestamptz [not null]
+
+  indexes {
+    (report_id, scope) [unique]
+  }
+}
+
+Table industry_radar_reportoperatingfact {
+  id bigint [pk, increment]
+  block_id bigint [not null, ref: > industry_radar_sourceblock.id]
+  unit_block_id bigint [null, ref: > industry_radar_sourceblock.id]
+  metric_key varchar(80) [not null]
+  label varchar(100) [not null]
+  reported_value varchar(200) [not null]
+  unit varchar(20) [not null]
+  scope varchar(180) [not null]
+  row_index smallint [not null]
+  column_index smallint [not null]
+
+  indexes {
+    (block_id, metric_key) [unique]
+  }
 }
 
 TableGroup domain_models {
