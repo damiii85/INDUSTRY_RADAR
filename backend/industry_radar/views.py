@@ -230,7 +230,7 @@ class CommentList(CommunityView):
         get_object_or_404(active_posts(), pk=post_id)
         serializer = PageInput(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        comments = active_comments().filter(post_id=post_id).order_by("created_at", "id")
+        comments = active_comments().filter(post_id=post_id).order_by("-created_at", "-id")
         return page_response(
             request, comment_output(comments, request.user), serializer.validated_data, CommentOutput,
         )

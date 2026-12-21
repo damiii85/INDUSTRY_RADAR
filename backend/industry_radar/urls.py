@@ -4,10 +4,11 @@ from .views import (
     CommentDetail, CommentLike, CommentList, PostCompanies, PostDetail, PostLike,
     PostList, PostScrap, SavedPostList,
 )
-from .rag_views import CaseRagView
+from .rag_views import CaseRagView, CompanyRagView
 
 urlpatterns = [
     path('chat/', CaseRagView.as_view(), name='case-rag'),
+    path('company-chat/', CompanyRagView.as_view(), name='company-rag'),
     path("post-companies/", PostCompanies.as_view()),
     path("posts/", PostList.as_view()),
     path("me/scraps/", SavedPostList.as_view()),

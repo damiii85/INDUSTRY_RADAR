@@ -13,6 +13,7 @@ from benchmark.recommendations import citations_for
 from benchmark.services import MemberAIError, daily_usage, hashed, lock_user
 from .ai_client import AIError, GMSClient
 from .models import BusinessCase, CaseObservation
+from companies.models import Company
 from .report_selection import selected_report_ids
 
 
@@ -178,13 +179,14 @@ def validate_answer(output, passages):
     return statements, citations
 
 
-def ask(user, params):
-    passages = retrieve(params)
-    scope = {k: params[k] for k in ('company_id', 'case_id', 'years')}
+def ask(user, params, *, retriever=None, strategy=VERSION):
+    retriever = retriever or retrieve
+    passages = retriever(params)
+    scope = {k: params[k] for k in ('company_id', 'case_id', 'years') if k in params}
     scope['as_of'] = params['as_of'].isoformat()
     response = {'answer': '선택한 공시 발췌에서는 확인되지 않아요. 이 자료만으로 답을 단정하기는 어려워요.', 'unknown': True,
                 'scope': scope, 'citations': [], 'claims': [],
-                'retrieval': {'strategy': VERSION, 'top_k': 5, 'returned_chunks': len(passages)},
+                'retrieval': {'strategy': strategy, 'top_k': 5, 'returned_chunks': len(passages)},
                 'request_id': uuid.uuid4().hex, 'cache_hit': False}
     if not passages:
         return response
@@ -192,7 +194,7 @@ def ask(user, params):
     source_version = hashed(passages)
     key = hashed({'scope': scope, 'question': params['question'], 'sources': source_version,
                   'previous_questions': params.get('previous_questions', []),
-                  'strategy': VERSION, 'prompt_version': PROMPT_VERSION, 'prompt': SYSTEM, 'model': client.model,
+                  'strategy': strategy, 'prompt_version': PROMPT_VERSION, 'prompt': SYSTEM, 'model': client.model,
                   'base': client.base, 'responses': client.responses})
     with transaction.atomic():
         lock_user(user)
@@ -208,13 +210,13 @@ def ask(user, params):
         event = AIUsageEvent.objects.create(user=user, operation='rag_question', request_key=key,
                                            reserved_calls=1, actual_calls=1)
     try:
-        company_name = BusinessCase.objects.filter(pk=params['case_id']).values_list(
-            'company__name', flat=True).first()
+        company_name = Company.objects.filter(pk=params['company_id']).values_list('name', flat=True).first()
         pack = {'question': params['question'], 'scope': scope,
                 'passages': [{
                     'source_block_id': p['source_block_id'], 'text': p['text'],
                     'company_name': company_name, 'rcept_no': p['proof']['rcept_no'],
                     'fiscal_year': p['proof']['fiscal_year'],
+                    'source_kind': p['proof'].get('source_kind', 'paragraph'),
                 } for p in passages]}
         if params.get('previous_questions'):
             pack['previous_questions'] = params['previous_questions']
@@ -226,7 +228,7 @@ def ask(user, params):
                          'prompt_version': PROMPT_VERSION, **usage}]
         statements, citations = validate_answer(output, passages)
         try:
-            fresh = retrieve(params)
+            fresh = retriever(params)
         except MemberAIError:
             raise AIError('RAG_SOURCE_CHANGED') from None
         if hashed(fresh) != source_version:

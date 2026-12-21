@@ -5,6 +5,8 @@ import { accountRequest, auth, authenticatedRequest } from '../auth'
 import DartCompanySearch from '../components/DartCompanySearch.vue'
 import DartComparisonEvidence from '../components/DartComparisonEvidence.vue'
 import EvidenceChat from '../components/EvidenceChat.vue'
+import RagChatPanel from '../components/RagChatPanel.vue'
+import { strategyEvidence } from '../utils/strategyEvidence'
 import AnalysisLoading from '../components/AnalysisLoading.vue'
 import { preloadAnalysisImages } from '../components/analysisLoadingSteps'
 import { createMinimumDisplay } from '../utils/minimumDisplay'
@@ -25,6 +27,7 @@ const savingReport = ref(false)
 const reportSaved = ref(false)
 const reportError = ref('')
 const chat = ref(null)
+const ragTarget = ref('company')
 const strategy = ref(null)
 const strategyError = ref('')
 const strategyRunning = ref(false)
@@ -265,6 +268,10 @@ function citationSource(id) {
   return strategy.value?.sources.find(item => item.id === id)
 }
 
+function evidence(proof) {
+  return strategyEvidence(citationSource(proof.source_id), proof.quote)
+}
+
 watch(() => auth.user?.id, () => {
   if (props.savedReportId) return
   display.cancel()
@@ -434,11 +441,25 @@ async function ask(change) {
               <p v-if="!strategy[group.key].length">공시 근거가 부족해 판단을 보류했어요.</p>
               <article v-for="(item, index) in strategy[group.key]" :key="index" class="strategy-item">
                 <h4>{{ item.title }}</h4><p>{{ item.rationale }}</p>
-                <p v-for="risk in item.risks" :key="risk">위험 요인 · {{ risk }}</p>
-                <p v-for="step in item.next_steps" :key="step">확인할 사항 · {{ step }}</p>
-                <blockquote v-for="(proof, i) in item.citations" :key="i">
-                  {{ proof.quote }} <a :href="citationSource(proof.source_id)?.url" target="_blank" rel="noopener noreferrer">{{ citationSource(proof.source_id)?.company }} 공시</a>
-                </blockquote>
+                <div v-if="item.risks.length" class="strategy-note strategy-note-risk">
+                  <h5>위험 요인</h5>
+                  <ul><li v-for="risk in item.risks" :key="risk">{{ risk }}</li></ul>
+                </div>
+                <div v-if="item.next_steps.length" class="strategy-note strategy-note-action">
+                  <h5>확인할 사항</h5>
+                  <ul><li v-for="step in item.next_steps" :key="step">{{ step }}</li></ul>
+                </div>
+                <details class="strategy-evidence">
+                  <summary>판단 근거 보기 · {{ item.citations.length }}개</summary>
+                  <div v-for="(proof, i) in item.citations" :key="i" class="evidence-source">
+                    <p class="source-heading">{{ citationSource(proof.source_id)?.company }} · {{ evidence(proof).rows.length ? '재무 지표' : '공시 발췌' }}</p>
+                    <dl v-if="evidence(proof).rows.length" class="source-metrics">
+                      <div v-for="row in evidence(proof).rows" :key="row.key"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+                    </dl>
+                    <blockquote v-else>{{ evidence(proof).quote }}</blockquote>
+                    <a :href="citationSource(proof.source_id)?.url" target="_blank" rel="noopener noreferrer">공시 원문 확인 ↗</a>
+                  </div>
+                </details>
               </article>
             </section>
             </div>
@@ -452,6 +473,15 @@ async function ask(change) {
           <DartComparisonEvidence :company="result.company" :read-only="!!savedReportId" @ask="ask" />
           <DartComparisonEvidence :company="result.peer" :read-only="!!savedReportId" @ask="ask" />
         </div>
+      </section>
+      <section v-if="!embedded" class="result-card">
+        <label for="rag-company-target">공시에서 질문할 기업</label>
+        <select id="rag-company-target" v-model="ragTarget">
+          <option value="company">우리 기업 · {{ result.company.name }}</option>
+          <option value="peer">비교 기업 · {{ result.peer.name }}</option>
+        </select>
+        <p class="notice">선택한 한 기업의 자료에서 검색합니다. 두 기업의 종합 비교는 위 AI 전략 분석에서 확인하세요.</p>
+        <RagChatPanel :company-id="result[ragTarget].id" />
       </section>
       <section v-if="chat" class="result-card" aria-labelledby="comparison-chat-title">
         <h2 id="comparison-chat-title" ref="chatHeading" tabindex="-1">{{ chat.title }} 공시 질의</h2>
@@ -521,7 +551,28 @@ a { color: #17487d; }
 @media(prefers-reduced-motion:reduce) { .pending-dot { animation: none; } }
 @media(max-width:680px) { .strategy-groups { grid-template-columns: 1fr; }.comparison-actions { width: 100%; margin-left: 0; }.compare-button { flex: 1; min-width: 0; }.strategy-heading { flex-wrap: wrap; } }
 .strategy-item { padding-block: 10px; border-top: 1px solid #dbe4ef; }
+.strategy-note { margin-block: 14px; padding: 14px 16px; border: 1px solid; border-left-width: 4px; border-radius: 8px; overflow-wrap: anywhere; }
+.strategy-note h5 { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 0.9rem; font-weight: 750; }
+.strategy-note h5::before { display: inline-grid; place-items: center; flex-shrink: 0; width: 19px; height: 19px; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; line-height: 1; }
+.strategy-note ul { margin: 0; padding-left: 19px; font-size: 0.9rem; line-height: 1.8; }
+.strategy-note li + li { margin-top: 8px; }
+.strategy-note-risk { border-color: #efd7ad; border-left-color: #b57821; background: #fff9ee; color: #704a16; }
+.strategy-note-risk h5 { color: #895716; }
+.strategy-note-risk h5::before { content: '!'; }
+.strategy-note-action { border-color: #c9dced; border-left-color: #3474a7; background: #f0f7fd; color: #254c70; }
+.strategy-note-action h5 { color: #235a86; }
+.strategy-note-action h5::before { content: '✓'; }
 .strategy-item blockquote { margin: 10px 0; padding: 10px; background: #f1f5f9; overflow-wrap: anywhere; }
+.strategy-evidence { margin-top: 16px; border-top: 1px solid #dce5ef; padding-top: 12px; }
+.strategy-evidence summary { cursor: pointer; color: #315b85; font-size: 0.875rem; font-weight: 650; }
+.evidence-source { margin-top: 12px; padding: 12px; background: #f7f9fc; border: 1px solid #e2e8f0; border-radius: 8px; }
+.evidence-source .source-heading { margin: 0 0 8px; font-size: 0.85rem; font-weight: 700; }
+.evidence-source blockquote { margin: 0 0 10px; padding: 0; background: transparent; line-height: 1.75; }
+.evidence-source > a { display: inline-block; margin-top: 8px; font-size: 0.85rem; }
+.source-metrics { margin: 0; font-size: 0.85rem; }
+.source-metrics div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 5px 0; border-bottom: 1px solid #e8edf3; }
+.source-metrics dt { color: #52657a; }
+.source-metrics dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #comparison-chat-title { scroll-margin-top: 104px; }
 @media (max-width: 680px) { .company-grid { grid-template-columns: 1fr; } }
 </style>

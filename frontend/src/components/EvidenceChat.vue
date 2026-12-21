@@ -4,7 +4,8 @@ import { auth, authenticatedRequest } from '../auth'
 import AnalysisLoading from './AnalysisLoading.vue'
 import { preloadAnalysisImages } from './analysisLoadingSteps'
 
-const props = defineProps({ candidate: { type: Object, required: true }, asOf: String, dataVersion: String })
+const props = defineProps({ candidate: { type: Object, required: true }, asOf: String, dataVersion: String, companyMode: Boolean })
+const endpoint = computed(() => props.companyMode ? '/api/radar/company-chat/' : '/api/radar/chat/')
 const years = computed(() => props.candidate.years || [...new Set([
   props.candidate.matched_year, ...(props.candidate.timeline || []).map(row => row.observed_year),
 ])].filter(Boolean).sort())
@@ -21,7 +22,11 @@ let messageId = 0
 let controller
 onMounted(preloadAnalysisImages)
 const canSend = computed(() => auth.user && !running.value && consent.value && draft.value.trim().length >= 2 && selectedYears.value.length > 0 && selectedYears.value.length <= 3)
-const examples = computed(() => [
+const examples = computed(() => props.companyMode ? [
+  '매출액과 매출 증가율은 어떻게 변했나요?',
+  '매출원가와 원가율을 알려주세요.',
+  '주요 제품과 연구개발 활동은 무엇인가요?',
+] : [
   `${props.candidate.expansion_business}의 실제 공급·양산 근거는 무엇인가요?`,
   '계획과 실제 실행이 어떻게 다른가요?',
   '이 자료에서 확인할 수 없는 내용은 무엇인가요?',
@@ -61,8 +66,9 @@ async function send() {
   running.value = true
   scrollToLatest()
   try {
-    const result = await authenticatedRequest('/api/radar/chat/', { method: 'POST', signal: controller.signal, body: {
-      company_id: props.candidate.company_id, case_id: props.candidate.case_id,
+    const result = await authenticatedRequest(endpoint.value, { method: 'POST', signal: controller.signal, body: {
+      company_id: props.candidate.company_id,
+      ...(!props.companyMode ? { case_id: props.candidate.case_id } : {}),
       years: [...selectedYears.value].sort(), as_of: props.asOf,
       question, previous_questions: previousQuestions, external_ai_consent: consent.value,
     } })
@@ -79,7 +85,7 @@ function composerKey(event) {
 }
 
 function sourceKey(proof) {
-  return `${proof.source_block_id}:${proof.excerpt?.start ?? proof.start}:${proof.excerpt?.end ?? proof.end}`
+  return `${proof.source_id ?? proof.source_block_id}:${proof.excerpt?.start ?? proof.start}:${proof.excerpt?.end ?? proof.end}`
 }
 
 function sourcesFor(result) {
@@ -126,7 +132,7 @@ function revealSources(id) {
   if (element) { element.open = true; nextTick(() => element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }
 }
 
-watch(() => [props.candidate.case_id, props.asOf, props.dataVersion, auth.user?.id], () => {
+watch(() => [props.candidate.company_id, props.candidate.case_id, props.asOf, props.dataVersion, auth.user?.id], () => {
   selectedYears.value = years.value.slice(-3)
   resetConversation()
   refreshQuota()
@@ -144,7 +150,7 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
     <fieldset class="chat-years" :disabled="running"><legend>공시 사업연도 · 최대 3개</legend>
       <label v-for="year in years" :key="year"><input v-model="selectedYears" type="checkbox" :value="year" /> {{ year }}년</label>
     </fieldset>
-    <p class="chat-note">기준일 {{ asOf }} · 선택한 사례의 승인 발췌에서 검색합니다. 전체 공시·사내 문서 검색은 아직 지원하지 않습니다.</p>
+    <p class="chat-note">기준일 {{ asOf }} · {{ companyMode ? '선택 기업의 수집된 공시 본문과 검증된 재무 수치에서 검색합니다. 미수집 자료와 검증되지 않은 표는 제외합니다.' : '선택한 사례의 승인 발췌에서 검색합니다.' }}</p>
     <div ref="transcript" class="transcript" role="log" aria-label="공시 근거 대화" aria-live="polite" :aria-busy="running">
       <div v-if="!messages.length" class="chat-welcome">
         <span class="assistant-avatar" aria-hidden="true">IR</span><h4>공시에서 궁금한 점을 물어보세요</h4>
@@ -163,10 +169,11 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
               <p>{{ claim.statement }} <button type="button" class="citation-reference" :aria-label="`답변 근거 ${sourceNumber(message.result, claim.citation)} 확인`" @click="revealSources(message.id)">[{{ sourceNumber(message.result, claim.citation) }}]</button></p>
             </div>
             <details v-if="sourcesFor(message.result).length" :id="`answer-sources-${message.id}`" class="chat-source answer-sources">
-              <summary>답변의 근거는 아래 공시에서 발췌했어요 <span class="source-count">{{ sourcesFor(message.result).length }}개</span></summary>
-              <p class="source-guide">강조한 문장이 직접 근거예요. 앞뒤 문맥과 계획·실행의 차이도 함께 확인해 주세요.</p>
+              <summary>답변 근거와 공시 출처 확인 <span class="source-count">{{ sourcesFor(message.result).length }}개</span></summary>
+              <p class="source-guide">강조한 부분이 직접 근거예요. 공시 발췌와 재무 수치 요약을 구분해 표시합니다.</p>
               <article v-for="(source, sourceIndex) in sourcesFor(message.result)" :key="source.key" class="source-card">
                 <div class="source-title">[{{ sourceIndex + 1 }}] {{ source.proof.fiscal_year }}년 공시</div>
+                <p v-if="source.proof.source_kind === 'financial'" class="source-section">재무 수치 및 계산 지표 · 아래 내용은 원문 문장이 아닌 검증된 수치의 요약입니다.</p>
                 <p v-if="source.proof.section_path?.length" class="source-section">{{ source.proof.section_path.join(' › ') }}</p>
                 <blockquote><span v-if="source.proof.excerpt?.leading_omitted">… </span><template v-for="(segment, segmentIndex) in excerptSegments(source)" :key="segmentIndex"><mark v-if="segment.highlighted">{{ segment.text }}</mark><span v-else>{{ segment.text }}</span></template><span v-if="source.proof.excerpt?.trailing_omitted"> …</span></blockquote>
                 <a :href="source.proof.source_url" target="_blank" rel="noopener noreferrer">공시 전체 보기 ↗</a>

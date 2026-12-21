@@ -27,6 +27,12 @@ class RagInput(StrictSerializer):
         return attrs
 
 
+class CompanyRagInput(RagInput):
+    case_id = None
+    years = serializers.ListField(child=serializers.IntegerField(min_value=2000, max_value=2100),
+                                  min_length=1, max_length=3)
+
+
 class PostInput(StrictSerializer):
     title = serializers.CharField(max_length=200)
     body = serializers.CharField(max_length=10000)
