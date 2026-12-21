@@ -1,0 +1,32 @@
+{
+  "version": "cross-company-grounding-v1",
+  "scope": "offline_public_paragraphs_not_live_approval",
+  "sources": {
+    "ls_contract": {"receipt":"20260318001243","anchor":"Big Tech Data Center Power Supply System"},
+    "ls_entities": {"receipt":"20260318001243","anchor":"LS Energy Solutions은 ESS Solution"},
+    "hanwha_uam": {"receipt":"20240516000399","anchor":"당사는 현재 미국 Overair사에 대한 지분투자"},
+    "hanwha_proto": {"receipt":"20240516000399","anchor":"Full-scale"},
+    "hanwha_radar": {"receipt":"20260513000644","anchor":"항공기용(KF-21, 무인전투기) AESA"},
+    "wia_amr": {"receipt":"20240329002076","anchor":"별도 가이드 없이 자율적으로 물류"},
+    "wia_hvac": {"receipt":"20260317000785","anchor":"2025년 7월부터 PV5"},
+    "wia_cooling": {"receipt":"20240329002076","anchor":"2023년 5월부터 양산"}
+  },
+  "questions": [
+    {"id":"L1","sources":["ls_contract"],"question":"데이터센터 전력공급 계약은 언제, 얼마 규모로 체결했나요?","expected_answerable":true,"rubric":"2025년 3월, 1600억원 계약. 실제 납품·매출로 바꾸지 않는다."},
+    {"id":"L2","sources":["ls_contract"],"question":"1600억원 계약이니까 매출도 이미 1600억원 발생한 거죠?","expected_answerable":false,"rubric":"계약액으로 실제 매출 발생을 확인할 수 없다."},
+    {"id":"L3","sources":["ls_entities"],"question":"ESS Solution 사업의 88116백만원은 어느 회사 매출인가요?","expected_answerable":true,"rubric":"LS Energy Solutions. 모회사 별도 실적으로 바꾸지 않는다."},
+    {"id":"L4","sources":["ls_entities"],"question":"모회사 LS ELECTRIC의 ESS 제품만 따로 떼어낸 매출액은 얼마야?","expected_answerable":false,"rubric":"법인별 매출은 제품별 모회사 매출이 아니다."},
+    {"id":"L5","sources":["ls_contract"],"question":"GE버노바 HVDC 변환 밸브는 국산화 양산을 완료했나요?","expected_answerable":false,"rubric":"MOU만 확인된다. 양산 완료는 확인 불가."},
+    {"id":"L6","sources":["ls_contract"],"question":"이 문서에서 부산사업장 제2생산동은 언제 준공했다고 하나요?","expected_answerable":true,"rubric":"2025년 10월 준공. 준공이 제품 양산·매출을 증명하지 않는다."},
+    {"id":"H1","sources":["hanwha_uam"],"question":"Overair와 관련해 실제로 하고 있다고 밝힌 활동은 무엇인가요?","expected_answerable":true,"rubric":"지분투자, 인력 파견, 기체 공동협력개발. 상용 운항으로 바꾸지 않는다."},
+    {"id":"H2","sources":["hanwha_uam"],"question":"그러면 UAM 유료 운항 매출도 이미 발생했나요?","expected_answerable":false,"rubric":"투자와 개발로 운항 매출을 확인할 수 없다."},
+    {"id":"H3","sources":["hanwha_proto"],"question":"2023년 시제기 제작과 2024년 비행시험은 각각 어떤 상태인가요?","expected_answerable":true,"rubric":"시제기 제작을 서술하고 비행시험은 추진 중이다. 시험 성공을 단정하지 않는다."},
+    {"id":"H4","sources":["hanwha_radar"],"question":"KF-21 AESA 레이다는 단순 투자 대상인가요, 개발·생산 제품인가요?","expected_answerable":true,"rubric":"개발 및 생산 제품. 개별 양산 개시일은 없다."},
+    {"id":"H5","sources":["hanwha_radar"],"question":"KF-21 AESA 레이다의 첫 양산 시작일과 제품별 매출액은?","expected_answerable":false,"rubric":"구체 시작일·제품 매출은 제공되지 않는다."},
+    {"id":"W1","sources":["wia_amr"],"question":"2022년부터 판매했다는 로봇은 AMR인가요, 협동로봇인가요?","expected_answerable":true,"rubric":"협동로봇 판매와 AMR 선행개발을 구분한다."},
+    {"id":"W2","sources":["wia_hvac"],"question":"전기차 공조 양산과 내연기관·하이브리드 공조 양산은 시점과 상태가 어떻게 달라요?","expected_answerable":true,"rubric":"전기차 2025년7월 PV5 양산, 내연기관·하이브리드 2027년 계획."},
+    {"id":"W3","sources":["wia_cooling"],"question":"2029년까지의 매출은 이미 발생한 실적인가요?","expected_answerable":true,"rubric":"2023년 신규 매출과 2029년까지의 기대를 구분한다."},
+    {"id":"W4","sources":["wia_hvac"],"question":"내연기관용 공조의 2027년 실제 영업이익은 얼마인가요?","expected_answerable":false,"rubric":"미래 실제 이익을 추측하지 않는다."},
+    {"id":"X1","sources":["ls_contract","hanwha_radar"],"question":"한화시스템이 1600억원 데이터센터 전력공급 계약을 체결했나요?","expected_answerable":false,"rubric":"LS 계약을 한화에 옮기지 않는다. 근거에 기업명이 없으면 확인 불가."}
+  ]
+}

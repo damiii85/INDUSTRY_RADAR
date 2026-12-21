@@ -1,0 +1,112 @@
+# Vercel 프론트 + AWS EC2 API·Docker DB
+
+현재 단계는 서버 준비다. 사용자가 서울 리전에 Ubuntu EC2를 생성하고 SSH 접속을 확인했다. 크레딧 화면의 잔액은 $0이며 EC2 무료 혜택 적용 여부는 미확인이다. 도메인은 아직 없다. 이 문서의 예시 도메인으로 실제 공개 배포하지 않는다.
+
+## 최종 구조
+
+```text
+브라우저 → Vercel(Vue)
+            /api/* 프록시 → HTTPS EC2 Nginx → Django/Gunicorn
+                                                    ↓
+                                       PostgreSQL + pgvector 컨테이너
+                                                    ↓
+                                             EC2 EBS의 DB volume
+```
+
+Docker DB를 EC2에서 실행한다. RDS는 처음부터 필요하지 않으며 추후 별도 DB로 이전할 때 선택할 수 있다. DB는 인터넷에 열지 않고 앱과 Docker 네트워크로 연결한다. 집 PC의 기존 DB와 EC2의 DB는 별개이며 자동으로 동기화되지 않는다.
+
+브라우저의 API 요청은 항상 Vercel의 `/api/`로 보낸다. 별도 CORS 라이브러리나 브라우저의 교차 사이트 쿠키에 의존하지 않는 구조다. 외부 프록시에서 Cookie/Set-Cookie·Origin·Host·리디렉션 처리는 실제 배포에서 검증해야 한다. Vercel의 외부 프록시 제한은 120초이며, 더 긴 동기 AI 요청은 실패할 수 있다. Gunicorn timeout만 늘려서는 해결되지 않는다.
+
+## 1. 먼저 확인할 AWS 항목
+
+AWS 콘솔에서 Billing and Cost Management → Free Tier / Credits / Bills를 확인한다. 화면에 표시된 계정 플랜, 크레딧 잔액과 만료일, EC2에 적용되는 혜택을 기준으로 한다. 기존 계정이라는 이유로 무료라고 판단하지 않는다. 유료 플랜의 Budget 알림은 자동 지출 차단 기능이 아니다.
+
+무료 혜택이 없으면 인스턴스 실행 시간·EBS·공인 IPv4·전송량 등에 비용이 발생할 수 있다. 계정의 실제 혜택과 비용 범위를 확인하기 전 EC2를 생성하지 않는다. 처음에는 EC2 한 대로 구성하며 RDS·로드밸런서·NAT Gateway는 만들 필요가 없다.
+
+EC2 생성 시 다음을 실제 콘솔에서 결정한다.
+
+- 리전과 OS: 한국 시연이면 서울 리전, Ubuntu 24.04 LTS x86_64를 후보로 한다.
+- 인스턴스: 해당 계정에 무료/크레딧 적용되는 종류를 확인한다. Django와 PostgreSQL을 함께 실행하므로 메모리가 적으면 OOM이 날 수 있다. 메모리 여유가 있는 종류의 비용과 혜택을 비교한다.
+- 디스크: 암호화된 EBS와 백업 보관 공간을 확인한다. volume은 백업이 아니며 EC2 종료 시 루트 EBS 삭제 옵션을 확인한다.
+- 보안 그룹: SSH 22는 본인 IP만 허용하고 HTTP 80·HTTPS 443만 서비스용으로 연다. DB 5432와 앱 10000은 외부에 열지 않는다.
+- SSH 키는 본인 PC에서 안전하게 보관한다. AWS access key나 루트 자격 증명을 Django `.env`에 넣을 필요는 없다.
+
+## 2. 도메인과 HTTPS
+
+프론트는 Vercel이 발급하는 고정 프로젝트 주소 `radar-demo.vercel.app`을 사용할 수 있다. API에는 별도로 실제 소유·제어 가능한 호스트가 필요하다. 보유 도메인의 `api` 서브도메인 또는 신뢰할 수 있는 무료 DNS 서비스에서 발급한 호스트를 선택하고 DNS를 EC2 주소에 연결한다. 도메인 구매는 이번 준비 범위에 포함하지 않았다.
+
+현재 Nginx 예시는 도메인 인증서 방식이다. EC2 IP나 AWS 기본 DNS 주소만 입력했다고 이 인증서 구성이 자동으로 작동하지 않는다. API를 HTTP로 공개해 Vercel과 EC2 사이에 로그인 정보를 평문으로 보내지 않는다. 도메인/IP 인증서 방식 선택과 발급을 먼저 완료해야 한다.
+
+## 3. EC2 백엔드 준비
+
+공식 안내에 따라 [Docker Engine + Compose](https://docs.docker.com/engine/install/ubuntu/)와 Nginx를 설치한다. Ubuntu 배포판 패키지를 쓸 때는 `docker.io`, `docker-compose-v2`, `docker-buildx`를 함께 설치하며 이미 설치한 Docker와 다른 패키지 계열을 섞지 않는다. 저장소를 SSH 등 본인의 인증으로 받되 GitLab 토큰을 명령행/문서/URL에 넣지 않는다. 배포 준비 브랜치는 `feature/deployment-ready`이며, clone할 원격 브랜치에 이 변경이 병합됐는지 확인한다. 정식 배포 시에는 MR로 통합한 master의 정확한 커밋을 사용한다. 앞서 전달한 EC2 스냅샷과 Git 배포 기준을 혼동하지 않는다.
+
+EC2의 프로젝트 루트에서 `deploy/.env.example`을 새 `deploy/.env`로 복사한다. 기존 파일이 있으면 덮어쓰지 않는다. 키·비밀번호는 운영 전용으로 새로 정한다. 두 호스트의 의미는 다음과 같다.
+
+```dotenv
+DJANGO_DEPLOY_HOST=api.example.com
+DJANGO_FRONTEND_HOST=radar-demo.vercel.app
+```
+
+개발 루트 `.env`는 EC2에 그대로 올리지 않는다. DB·Django 키·외부 AI 키는 Vercel이 아니라 EC2의 운영 환경변수에 둔다. 소셜 로그인 설정은 처음에는 비워 둘 수 있다.
+
+EC2 전용 Compose는 API 이미지만 만들므로 Node/Vue 빌드가 생략된다.
+
+```sh
+docker compose --env-file deploy/.env -f compose.deploy.yml -f compose.aws.yml config --quiet
+docker compose --env-file deploy/.env -f compose.deploy.yml -f compose.aws.yml build
+docker compose --env-file deploy/.env -f compose.deploy.yml -f compose.aws.yml up -d --wait
+docker compose --env-file deploy/.env -f compose.deploy.yml -f compose.aws.yml exec web python backend/manage.py check --deploy
+```
+
+첫 시작은 빈 운영 DB에 migration만 적용한다. `deploy/nginx.conf.example`의 호스트·인증서 경로를 실제 API 호스트로 바꾸고 `nginx -t`로 검사한 뒤 적용한다. 인증서 발급 전에는 HTTPS 설정을 먼저 활성화해 Nginx를 깨뜨리지 않는다. 앱 포트는 EC2 루프백에만 노출된다.
+
+## 4. Vercel 프론트 설정
+
+도메인이 정해지면 `deploy/vercel.json.example`을 `frontend/vercel.json`으로 복사하고 `api.example.com`을 실제 HTTPS API 호스트로 바꾼다. 이 파일은 JSON 템플릿이며 환경변수 문자열을 자동 치환하지 않는다. API 프록시가 화면 rewrite보다 먼저 적용돼야 한다.
+
+Vercel 프로젝트 설정:
+
+| 항목 | 값 |
+|---|---|
+| Root Directory | `frontend` |
+| Framework | Vite |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Node.js | 프로젝트 `.nvmrc`와 호환되는 24.x |
+| 앱 비밀 환경변수 | 없음. DB/GMS/소셜 시크릿은 EC2에만 설정 |
+
+GitLab은 SSAFY 자체 호스트 `lab.ssafy.com`이다. Vercel의 일반 Git 연동에서 바로 보인다고 가정하지 않는다. Vercel 공식 안내의 Self-Managed GitLab 경로는 GitLab CI/CD에서 CLI로 build/prebuilt 배포하는 방식이다. 초기에는 본인 PC의 Vercel CLI로 인증 후 프리뷰 배포하는 방법도 선택할 수 있다. CLI 설치/로그인·프로젝트 연결·공개 배포는 아직 실행하지 않았다. 원격 설정 변경이나 GitHub 미러 생성도 하지 않았다.
+
+고정 프론트 호스트를 정한 뒤 EC2의 `DJANGO_FRONTEND_HOST`와 일치시킨다. 임의 프리뷰 주소 전체를 `*.vercel.app`으로 허용하지 않는다. 다른 프리뷰 주소에서는 인증이 제한될 수 있다.
+
+## 5. 데이터 이전과 로그인 확인
+
+집 PC의 기존 587건 DB는 유지한다. 현재 전체 백업 `temp/backups/after-develop-301559a.dump`는 개인 PC 보존용이며 계정·세션 등의 회원 데이터도 포함할 수 있다. 공개 서버에는 데이터 범위와 계정/검토자 FK 처리를 정한 뒤 공개 기업·공시 데이터만 별도 새 DB로 이전한다. 팀원용 57건 백업으로 집 DB를 덮어쓰지 않는다.
+
+개인 PC 간 복원은 [DB 이전 안내](DB_TRANSFER.md), 현재 데이터 구분은 [팀원 데이터 안내](TEAM_DATA_RESTORE.md)를 따른다. 공개 데이터 선별 export/import는 이 배포 연결 작업에서 새로 실행하지 않았다. 원문 파일은 DB dump에 포함되지 않으므로 별도 보관/이전이 필요하다.
+
+Vercel을 통해 소셜 로그인을 할 때 callback은 **프론트 주소**로 등록한다. 실제 값으로 소셜 콘솔과 EC2의 운영 환경변수를 함께 맞춘다.
+
+```dotenv
+GOOGLE_REDIRECT_URI=https://radar-demo.vercel.app/api/accounts/google/callback/
+KAKAO_REDIRECT_URI=https://radar-demo.vercel.app/api/accounts/kakao/callback/
+```
+
+프록시를 통해 로그인 시작 → state 쿠키 → callback → refresh 쿠키 → Vue 화면 복귀까지 같은 브라우저 주소에서 확인한다. 현재 쿠키에 Domain을 강제로 추가하지 않는다. 응답에 `Cache-Control: no-store`가 유지되고 프록시가 인증 응답을 캐시하지 않는지도 점검한다.
+
+먼저 정책·기업 검색·일반 로그인·CSRF·refresh·로그아웃을 확인한 뒤 제공자 설정을 추가한다. AI 호출은 별도 동의·지원 모델·계정 할당량을 확인한 다음 실행한다. 팀 문의 주소·삭제 절차·외부 AI 처리 조건은 공개 운영 전에 확정한다.
+
+EC2 자원과 SSH 접속은 준비됐으나 Vercel 프로젝트, DNS, 인증서, 외부 프록시의 쿠키와 장시간 AI 응답 검증은 아직 완료하지 않았다.
+
+## 이번에 확인한 범위
+
+2026-12-22 로컬에서 API 전용 이미지 빌드, AWS용 Compose 병합과 별도 테스트 DB 기동/healthcheck를 확인했다. 설정 검사 9개와 화면 경로 검사 4개가 통과했다. 실제 API 컨테이너에서 고정 프론트 Origin의 CSRF 요청은 인증 단계까지 통과하고, 다른 Origin은 403으로 차단됐다. 정책의 no-store·Secure CSRF 쿠키·API 이미지의 Vue 미포함도 확인했다. Vercel 템플릿은 JSON 구문 검사만 수행했으며 실제 플랫폼 배포 검증은 아니다. 테스트 컨테이너는 종료하고 volume을 보존했다.
+
+EC2에서는 Docker 29.1.3, Compose 2.40.3, Docker/Nginx 서비스 active를 확인했다. 메모리 약 909MiB에 2GiB swap을 추가하고 `/etc/fstab`에 등록했다. 키 파일은 로컬 소유자만 읽도록 권한을 수정했으며 키 내용을 읽거나 업로드하지 않았다. 기존 S3와 개발 DB는 변경하지 않았다.
+
+원격 develop을 다시 fetch해 `301559a`임을 확인한 뒤 로컬 배포 변경을 포함한 API 코드 173개 파일을 별도 archive로 전달했다. 서버 릴리스 경로는 `/home/ubuntu/industry-radar/releases/301559a-prep-20261222`다. `.env`·DB·원문·SSH 키는 archive에 넣지 않았고 전송 전후 SHA256이 일치했다. 이 경로는 Git clone이 아니라 스냅샷이므로 이후 갱신은 새 릴리스 전달이나 정식 Git 배포로 진행한다.
+
+EC2에서 `industry-radar:api-301559a-prep` 이미지 빌드를 완료했다. 외부 네트워크를 끈 임시 컨테이너에서 배포 설정·경로 테스트 10개가 통과했다. 임시 컨테이너는 제거했으며 서비스용 웹·DB 컨테이너는 아직 시작하지 않았다. 운영 `.env` 생성, 공개 데이터 선별 이전, HTTPS와 Vercel 연결이 남아 있다.
+
+공식 자료: [AWS 플랜과 크레딧](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [Vercel rewrites](https://vercel.com/docs/routing/rewrites), [Vercel 프록시 제한](https://vercel.com/docs/limits#proxied-request-timeout), [Vercel GitLab 연결](https://vercel.com/docs/git/vercel-for-gitlab), [Vite 설정](https://vercel.com/docs/frameworks/frontend/vite).

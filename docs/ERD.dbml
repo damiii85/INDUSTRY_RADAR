@@ -1,4 +1,5 @@
-// INDUSTRY RADAR — 팀 시각 검토용, 모델/마이그레이션 구현 아님.
+// INDUSTRY RADAR — 팀 시각 검토용. 아래 benchmark 회원 분석 확장은 2026-12-14 구현.
+// 2026-12-15: 매출 구조·부문 2개 모델 추가. 기존 도메인 9개 기준 설명과 구분한다.
 // 기준: ERD.md(2026-12-07). ERD.md는 설계 근거/제약조건의 원본으로 유지한다.
 // 물리명은 Django 기본 app_label_modelname 규칙으로 표시한 검토용 이름이다.
 // 미정 사항: 길이 없는 Char/URL은 varchar로 표시(무제한 길이 확정이 아님).
@@ -354,7 +355,201 @@ Ref: industry_radar_insightpost.company_id > companies_company.id [delete: no ac
 Ref: industry_radar_insightcomment.post_id > industry_radar_insightpost.id [delete: no action]
 Ref: industry_radar_insightcomment.author_id > auth_user.id [delete: no action]
 
+// Member-entered profile and private analysis. Public domain model group stays separate.
+Table accounts_membercompanyprofile {
+  id bigint [pk, increment]
+  user_id integer [not null, unique, note: 'Django OneToOne CASCADE']
+  company_id bigint [null, note: '선택 연결, Django SET_NULL. 재직 검증 아님']
+  company_name varchar(100) [not null]
+  business_description text [not null, note: '20~1000자, 자기진술']
+  industry varchar(20) [not null, note: '서비스 대분류 enum']
+  interests varchar(200) [not null, default: '']
+  updated_at timestamptz [not null]
+}
+
+Table benchmark_memberanalysis {
+  id bigint [pk, increment]
+  profile_id bigint [not null, note: 'Django CASCADE, 본인 프로필만 접근']
+  profile_hash varchar(64) [not null]
+  feature_input_hash varchar(64) [not null]
+  processing_key varchar(64) [not null]
+  provider_signature varchar(64) [not null, note: '주소/프로토콜 해시, 비밀키 없음']
+  status varchar(32) [not null, default: 'running']
+  facts jsonb [not null, note: '자기소개 정확한 quote와 문자 offset']
+  feature_text text [not null, default: '']
+  feature_hash varchar(64) [not null, default: '']
+  embedding vector(1536) [null]
+  embedding_model varchar(200) [not null]
+  embedding_dimensions smallint [null, note: 'NULL 또는 1536 CHECK']
+  llm_model varchar(200) [not null]
+  prompt_version varchar(64) [not null]
+  schema_version varchar(64) [not null]
+  validation jsonb [not null, note: '버전 당시 자기소개/산업과 검증·usage, 비공개']
+  recommendation_cache jsonb [not null, note: '후속 추천용 예약 필드, 현재 비어 있음']
+  error_code varchar(80) [not null, default: '']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  finished_at timestamptz [null]
+  indexes {
+    (profile_id, processing_key) [unique]
+    (profile_id, created_at) [type: btree]
+  }
+}
+
+Table benchmark_aiusageevent {
+  id bigint [pk, increment]
+  user_id integer [not null, note: 'Django CASCADE']
+  request_key varchar(64) [not null]
+  operation varchar(40) [not null, default: 'company_analysis']
+  status varchar(20) [not null, default: 'running']
+  reserved_calls smallint [not null, note: '0 이상 CHECK, 호출 전 예약']
+  actual_calls smallint [not null, default: 0, note: '0 이상 CHECK, 호출 시도 횟수이며 청구 확정 아님']
+  events jsonb [not null, note: '단계·usage·지연, 키/공급자 오류 본문 없음']
+  safe_error_code varchar(80) [not null, default: '']
+  response_cache jsonb [not null, note: '회원별 RAG 질문의 검증된 완료 답변 재사용. 질문/범위/검색 근거/모델/프롬프트 해시로 구분']
+  expires_at timestamptz [null]
+  created_at timestamptz [not null]
+  finished_at timestamptz [null]
+  indexes {
+    (user_id, operation, request_key) [unique]
+    (user_id, operation, created_at) [type: btree]
+  }
+  Note: 'partial UNIQUE(user_id) WHERE status=running. 모델 migration이 실제 제약 기준.'
+}
+
+Ref: accounts_membercompanyprofile.user_id > auth_user.id [delete: no action]
+Ref: accounts_membercompanyprofile.company_id > companies_company.id [delete: no action]
+Ref: benchmark_memberanalysis.profile_id > accounts_membercompanyprofile.id [delete: no action]
+Ref: benchmark_aiusageevent.user_id > auth_user.id [delete: no action]
+
+Table industry_radar_revenuestructure {
+  id bigint [pk, increment]
+  report_id bigint [not null, ref: > industry_radar_businessreport.id]
+  period_start date [not null]
+  period_end date [not null]
+  period_kind varchar(16) [not null, note: 'annual/quarter/half_year/ytd']
+  accounting_scope varchar(16) [not null, note: 'consolidated/separate']
+  accounting_basis varchar(80) [not null]
+  classification_basis varchar(120) [not null, note: '검토된 부문 분류 버전']
+  coverage_status varchar(16) [not null, default: 'partial']
+  currency varchar(3) [not null]
+  unit_multiplier bigint [not null, default: 1]
+  total_revenue decimal(28,6) [null, note: '정확한 총액만 저장. 불명 null']
+  total_evidence jsonb [not null]
+  input_hash varchar(64) [not null]
+  review_status varchar [not null, default: 'review_required']
+  reviewed_by_id int [null, ref: > auth_user.id]
+  reviewed_at timestamptz [null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (report_id, period_start, period_end, period_kind, accounting_scope, accounting_basis, classification_basis, currency) [unique]
+  }
+}
+
+Table industry_radar_revenuesegment {
+  id bigint [pk, increment]
+  structure_id bigint [not null, ref: > industry_radar_revenuestructure.id]
+  case_id bigint [null, ref: > industry_radar_businesscase.id]
+  label varchar(200) [not null]
+  comparable_key varchar(120) [not null, note: '검토한 연도 간 부문 연결 키. 이름에서 자동 생성 금지']
+  revenue decimal(28,6) [not null]
+  reported_share decimal(9,6) [null]
+  amount_precision varchar(16) [not null, default: 'exact']
+  evidence jsonb [not null]
+
+  indexes {
+    (structure_id, label) [unique]
+  }
+}
+
+Table industry_radar_companyevidencesnapshot {
+  id bigint [pk, increment]
+  company_id bigint [not null, ref: > companies_company.id]
+  provider varchar(16) [not null, note: 'kipris/kosis']
+  scope_key varchar(120) [not null]
+  payload jsonb [not null, note: '정제된 공개 참고 정보만 저장. 키·원문 오류·불필요 개인정보 제외']
+  content_hash varchar(64) [not null]
+  collected_at timestamptz [not null]
+
+  indexes {
+    (company_id, provider, scope_key, content_hash) [unique]
+  }
+}
+
+Table industry_radar_insightpostscrap {
+  id bigint [pk, increment]
+  post_id bigint [not null, ref: > industry_radar_insightpost.id]
+  user_id integer [not null, ref: > auth_user.id]
+  created_at timestamptz [not null]
+  indexes {
+    (user_id, post_id) [unique, name: 'insight_post_scrap_unique']
+  }
+}
+
+Table benchmark_savedcomparisonreport {
+  id bigint [pk, increment]
+  user_id integer [not null, ref: > auth_user.id]
+  comparison_version varchar(64) [not null]
+  comparison jsonb [not null]
+  strategy jsonb [null]
+  created_at timestamptz [not null]
+  indexes {
+    (user_id, comparison_version) [unique, name: 'saved_comparison_version_uq']
+  }
+}
+
+TableGroup member_analysis {
+  benchmark_savedcomparisonreport
+  accounts_accountprofile
+  accounts_membercompanyprofile
+  benchmark_memberanalysis
+  benchmark_aiusageevent
+}
+
+Table accounts_accountprofile {
+  id bigint [pk, increment]
+  user_id integer [unique, not null, ref: > auth_user.id]
+  nickname varchar(20) [not null]
+  nickname_changed_at timestamptz [null]
+  analysis_company_id bigint [null, ref: > companies_company.id, note: '회원이 선택한 분석 대상']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table industry_radar_companyfinancialsnapshot {
+  id bigint [pk, increment]
+  report_id bigint [not null, ref: > industry_radar_businessreport.id]
+  scope varchar(3) [not null, note: 'CFS/OFS']
+  currency varchar(3) [not null]
+  accounts jsonb [not null, note: '검증된 당기·전기 매출 및 매출원가']
+  source_hash varchar(64) [not null]
+  collected_at timestamptz [not null]
+
+  indexes {
+    (report_id, scope) [unique]
+  }
+}
+
+Table industry_radar_reportoperatingfact {
+  id bigint [pk, increment]
+  block_id bigint [not null, ref: > industry_radar_sourceblock.id]
+  unit_block_id bigint [null, ref: > industry_radar_sourceblock.id]
+  metric_key varchar(80) [not null]
+  label varchar(100) [not null]
+  reported_value varchar(200) [not null]
+  unit varchar(20) [not null]
+  scope varchar(180) [not null]
+  row_index smallint [not null]
+  column_index smallint [not null]
+
+  indexes {
+    (block_id, metric_key) [unique]
+  }
+}
+
 TableGroup domain_models {
+  industry_radar_insightpostscrap
   industry_radar_insightpost
   industry_radar_insightcomment
   companies_company
@@ -364,6 +559,9 @@ TableGroup domain_models {
   industry_radar_businesscase
   industry_radar_caseobservation
   industry_radar_documentchunk
+  industry_radar_revenuestructure
+  industry_radar_revenuesegment
+  industry_radar_companyevidencesnapshot
 }
 
 TableGroup django_auth_and_sessions {

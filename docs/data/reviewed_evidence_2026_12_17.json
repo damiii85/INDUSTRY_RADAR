@@ -1,0 +1,324 @@
+{
+  "version": "source-reviewed-selection-v1",
+  "snapshots": [
+    {
+      "feature": "특수 환경용 베어링 자체 생산 및 반도체·LCD 장비 공정에 공급",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240321000516",
+          "block_key": "b000002",
+          "text_sha256": "040f9ac0974c4ba3fd1d8490bdf3e42729e57d1eb9eb3698fceb69b5ce289dce",
+          "quote": "당사는 진공, 고온, 부식 등 특수 환경용 베어링을 자체 기술로 생산하여 높은 품질과경쟁력 있는 가격으로 국내외 반도체, LCD 장비 및 공정에 공급하고 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "발전용 연료전지 기자재 공급 및 발전소 장기유지보수서비스",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240318000856",
+          "block_key": "b000000",
+          "text_sha256": "06b2abd4cf4c72c5a72914441f451b87612fea652041bfcb54d53ff50e24f9be",
+          "quote": "당사의 핵심 사업은 발전용 연료전지 사업으로, 발전용 연료전지 기자재 공급 및 연료전지 발전소에 대한 장기유지보수서비스 제공을 주요 사업으로 영위하고 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "공작기계 CNC선반·머시닝센터 및 관련 부품·산업용 로봇 제조·판매",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240321001568",
+          "block_key": "b000001",
+          "text_sha256": "de0052455163650e642db0b8cdb3ea30c9e791eafaaf5729a71b57d18e08b823",
+          "quote": "공작기계(CNC선반, 머시닝센터 등) 및 관련 부품, 산업용 Robot의 제조ㆍ판매 등을 주요사업으로 하고 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "전자부품용 전극페이스트 등 핵심 전자소재 개발·생산",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240321001455",
+          "block_key": "b000001",
+          "text_sha256": "920c2a9efc9abe9641232ea7ad2a8d9f3d671cd09a752f9149ddd382a5b26d59",
+          "quote": "당사는 핵심전자소재를 개발,생산하는 기업으로 발전해 왔으며, 주력 제품인 칩 부품용 전극페이스트는 스마트폰, PC, 노트북에 대부분 응용되는 칩콘덴서, 칩인덕터, 칩저항기, 칩바리스터, MLCC, LTCC 등에 핵심 소재로 사용되고 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "중공업 부문의 변압기·차단기 및 전동기·감속기 생산·판매",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240315000877",
+          "block_key": "b000001",
+          "text_sha256": "e6650c64458ed969cbef2a6a697fd72d57d8f5c9c7279523f137c3f9733154f3",
+          "quote": "당사의 중공업 부문에서 생산 및 판매 중인 주요 제품으로는 전력산업의 핵심 설비인 변압기, 차단기와 산업 생산설비 등에 광범위하게 이용되는 전동기, 감속기 등이 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "원유 정제 및 석유화학·윤활기유 사업",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240320001242",
+          "block_key": "b000000",
+          "text_sha256": "810997dadf4ceb760eff067e38ac65076c1a3560dc136bdabf928e0979eb9db2",
+          "quote": "당사는 1976년 1월에 설립되고 하루 66만 9천배럴의 원유정제능력을 보유한 정유사로, 정유뿐 아니라 석유화학 ㆍ윤활기유 등으로 다각화된 사업포트폴리오를 보유하고 있습니다."
+        }
+      ]
+    },
+    {
+      "feature": "산업자재 부문의 타이어코오드·에어백·아라미드·인공피혁 등 생산·판매",
+      "subject": "parent",
+      "proofs": [
+        {
+          "receipt": "20240320001923",
+          "block_key": "b000001",
+          "text_sha256": "b7573918195a935cf814bef8e8e903279ce1cfab36f3bd3310b2ae6c5f85ba81",
+          "quote": "산업자재군에 속한 코오롱인더스트리 산업자재부문은 타이어코오드, 자동차 에어백, 산업용사, HDPE, 아라미드, SPB(PET 부직포), 샤무드(인공피혁), 수분제어장치를 생산하여 판매하고 있습니다."
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "corp_code": "01412725",
+      "case_key": "selected-20261217-sofc",
+      "title": "SOFC 발전용 연료전지 2025년 하반기 양산",
+      "existing_business": "발전용 연료전지 기자재 공급 및 발전소 장기유지보수서비스",
+      "expansion_business": "SOFC 발전용 연료전지",
+      "observations": [
+        {
+          "receipt": "20260318001264",
+          "event_key": "source-reviewed-v1",
+          "product_label": "SOFC 발전용 연료전지",
+          "stage": "production_supply",
+          "event_date": {
+            "value": "2025",
+            "precision": "year"
+          },
+          "production_confirmed": true,
+          "revenue_confirmed": null,
+          "summary": "2025년 하반기 SOFC 양산 시작. 4,548억원은 회사 전체 연결 매출이며 SOFC 제품 매출이 아닙니다. SOFC 매출·이익은 이 발췌에서 구분되지 않습니다.",
+          "proofs": [
+            {
+              "receipt": "20260318001264",
+              "block_key": "b000130",
+              "text_sha256": "8d708f27b086125509365fd960fe69e0362ab605cd324aa3c6725757eaa8424e",
+              "quote": "또한 당사는 2025년 하반기부터 신제품인 SOFC의 양산을 시작하였습니다."
+            },
+            {
+              "receipt": "20260318001264",
+              "block_key": "b000000",
+              "text_sha256": "bfe93323e3774656b772320db214e941d80c1bf925e7fe5f3a4d4e2087687c43",
+              "quote": "당사는 2025년 연결재무제표 기준으로 매출액 4,548억원, 영업이익 -1,057억원의 경영실적을 기록하였으며, 품목별 매출액은 연료전지 주기기 3,590억원(매출비중 79%) 및 장기유지보수서비스 958억원(매출비중 21%)입니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "00138279",
+      "case_key": "selected-20261217-ess-immersion",
+      "title": "ESS용 액침냉각유 2025년 하반기 상용화·판매",
+      "existing_business": "원유 정제 및 석유화학·윤활기유 사업",
+      "expansion_business": "ESS용 액침냉각유",
+      "observations": [
+        {
+          "receipt": "20260320000559",
+          "event_key": "source-reviewed-v1",
+          "product_label": "ESS용 액침냉각유",
+          "stage": "production_supply",
+          "event_date": {
+            "value": "2025",
+            "precision": "year"
+          },
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "ESS용 액침냉각유 2025년 하반기 상용화·판매。공시상 사건 연도 2025. 제품별 매출액·수익성·자사 신규성은 별도 확인이 필요합니다.",
+          "proofs": [
+            {
+              "receipt": "20260320000559",
+              "block_key": "b000112",
+              "text_sha256": "02cc01c06e601cbfe829e2eb9b9dc541dcb4bb143aaa0d12ad2bd2463d78be35",
+              "quote": "특히 ESS용 액침냉각유는 배터리 열폭주 시험을 통과하여 2025년 하반기부터 상용화되어 판매 중입니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "00795135",
+      "case_key": "selected-20261217-eco-shamude",
+      "title": "명품용 샤무드의 친환경 제품 전환·판매",
+      "existing_business": "산업자재 부문의 타이어코오드·에어백·아라미드·인공피혁 등 생산·판매",
+      "expansion_business": "친환경 명품용 샤무드",
+      "observations": [
+        {
+          "receipt": "20260331001900",
+          "event_key": "source-reviewed-v1",
+          "product_label": "친환경 명품용 샤무드",
+          "stage": "production_supply",
+          "event_date": {
+            "value": "2024",
+            "precision": "year"
+          },
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "명품용 샤무드의 친환경 제품 전환·판매。공시상 사건 연도 2024. 제품별 매출액·수익성·자사 신규성은 별도 확인이 필요합니다.",
+          "proofs": [
+            {
+              "receipt": "20260331001900",
+              "block_key": "b000112",
+              "text_sha256": "ed001c5083aaa5f49d8e977f92b47cebdce454a03a299fcaa55409b9dfee6bd4",
+              "quote": "샤무드는 고객 요청에 따라 2024년부터 명품용 공급 제품을 친환경 제품으로 전환하여 판매하고 있습니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "01316245",
+      "case_key": "selected-20261217-hydrogen-engine",
+      "title": "수소 100% 엔진발전기 상용화",
+      "existing_business": "중공업 부문의 변압기·차단기 및 전동기·감속기 생산·판매",
+      "expansion_business": "수소엔진발전기",
+      "observations": [
+        {
+          "receipt": "20260323001004",
+          "event_key": "source-reviewed-v1",
+          "product_label": "수소엔진발전기",
+          "stage": "commercialized",
+          "event_date": null,
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "수소 100% 엔진발전기 상용화。최초 사건 시점 확인 불가. 제품별 매출액·수익성·자사 신규성은 별도 확인이 필요합니다.",
+          "proofs": [
+            {
+              "receipt": "20260323001004",
+              "block_key": "b000149",
+              "text_sha256": "13376fcc2c3840cc6c7cf3f3e36aca72000caeae912a4d9602690c605100ae17",
+              "quote": "최근에는 세계 최초로 수소 100%로 가동하는 수소엔진발전기도 상용화 하는데 성공하였습니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "00177816",
+      "case_key": "selected-20261217-silicon-anode",
+      "title": "실리콘 산화물 음극재 전기차 배터리 공급",
+      "existing_business": "전자부품용 전극페이스트 등 핵심 전자소재 개발·생산",
+      "expansion_business": "실리콘 산화물 음극재",
+      "observations": [
+        {
+          "receipt": "20260319000004",
+          "event_key": "source-reviewed-v1",
+          "product_label": "실리콘 산화물 음극재",
+          "stage": "production_supply",
+          "event_date": {
+            "value": "2018",
+            "precision": "year"
+          },
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "실리콘 산화물 음극재 전기차 배터리 공급。공시상 사건 연도 2018. 제품별 매출액·수익성·자사 신규성은 별도 확인이 필요합니다.",
+          "proofs": [
+            {
+              "receipt": "20260319000004",
+              "block_key": "b000002",
+              "text_sha256": "f52952ccb69fbd4e11b8188b4b7c4317f58ab1cf7a0c6b8bcd1b5a51d658c45b",
+              "quote": "당사는 2018년부터 실리콘 산화물 기반 음극재를 전기차용 배터리에 공급하였으며, 이후 제품 성능 개선을 위한 연구를 이어가고 있습니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "00580056",
+      "case_key": "selected-20261217-industrial-iot",
+      "title": "산업용 IoT 솔루션 2019년 상용화",
+      "existing_business": "공작기계 CNC선반·머시닝센터 및 관련 부품·산업용 로봇 제조·판매",
+      "expansion_business": "산업용 IoT 솔루션",
+      "observations": [
+        {
+          "receipt": "20260323001679",
+          "event_key": "source-reviewed-v1",
+          "product_label": "산업용 IoT 솔루션",
+          "stage": "commercialized",
+          "event_date": {
+            "value": "2019",
+            "precision": "year"
+          },
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "산업용 IoT 솔루션 2019년 상용화。공시상 사건 연도 2019. 제품별 매출액·수익성·자사 신규성은 별도 확인이 필요합니다.",
+          "proofs": [
+            {
+              "receipt": "20260323001679",
+              "block_key": "b000001",
+              "text_sha256": "718d76b61227acdb63f92148a38763ab609a5d0eb3145d2af39600333cc1db52",
+              "quote": "당 사업부는 2018년 자체 개발을 완료한 산업용 IoT 솔루션은 2019년에 상용화를 시작하여 정부 지원 스마트공장 구축사업에 성공적으로 진입하여 사업을 시작하였고"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "corp_code": "00580056",
+      "case_key": "selected-20261217-chip-polisher-supply-existing-2023",
+      "title": "2023년 공시에서 확인한 웨이퍼 칩 폴리셔 장비 공급",
+      "existing_business": "공작기계·관련 부품·산업용 로봇 제조·판매",
+      "expansion_business": "웨이퍼 칩 폴리셔 장비 공급",
+      "observations": [
+        {
+          "receipt": "20240321001568",
+          "event_key": "source-reviewed-v1",
+          "product_label": "웨이퍼 칩 폴리셔 장비",
+          "stage": "production_supply",
+          "event_date": null,
+          "production_confirmed": null,
+          "revenue_confirmed": null,
+          "summary": "2023년 공시에 이미 기재된 반도체 장비 공급. 최초 공급 시점·고객 실명·제품 매출은 확인 불가. 2023년 비교 이후 신규 사건으로 취급하지 않습니다.",
+          "proofs": [
+            {
+              "receipt": "20240321001568",
+              "block_key": "b000001",
+              "text_sha256": "de0052455163650e642db0b8cdb3ea30c9e791eafaaf5729a71b57d18e08b823",
+              "quote": "반도체 장비는 메모리 및 파운드리의 웨이퍼 칩 폴리셔 장비를 개발하여 국내 글로벌 칩메이커사에 장비를 공급하고 있으며"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revenues": [
+    {
+      "proof": {
+        "receipt": "20260318001264",
+        "block_key": "b000000",
+        "text_sha256": "bfe93323e3774656b772320db214e941d80c1bf925e7fe5f3a4d4e2087687c43",
+        "quote": "당사는 2025년 연결재무제표 기준으로 매출액 4,548억원, 영업이익 -1,057억원의 경영실적을 기록하였으며, 품목별 매출액은 연료전지 주기기 3,590억원(매출비중 79%) 및 장기유지보수서비스 958억원(매출비중 21%)입니다."
+      },
+      "year": 2025,
+      "segments": [
+        {
+          "label": "연료전지 주기기",
+          "amount": "3590",
+          "reported_share": "79"
+        },
+        {
+          "label": "장기유지보수서비스",
+          "amount": "958",
+          "reported_share": "21"
+        }
+      ]
+    }
+  ]
+}

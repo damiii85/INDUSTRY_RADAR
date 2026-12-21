@@ -1,5 +1,12 @@
 # 최종 개발 설계안과 문서 안내
 
+> 2026-12-14 회원 입력 기능 설계 보완: 내 회사 자기소개 기반 추천은
+> [ACCOUNT_ONBOARDING.md](ACCOUNT_ONBOARDING.md)와 [AI.md](AI.md)를 따른다.
+> 아래 ‘사용자 자유 입력 기업 분석은 선택/후속’은 이전 설계다. 기존 accounts 프로필을
+> 재사용하고 benchmark에 MemberAnalysis/AIUsageEvent와 회사 분석 GET/POST를 구현했다.
+> 0001_initial migration은 적용했다. 공시용 CompanySnapshot과 사용자 진술을 분리하며 신규 앱·작업 큐는 도입하지 않는다.
+> 기존 앱 책임 표의 benchmark ‘결과 저장 테이블 없음’도 이 추가 설계에서는 적용하지 않는다.
+
 2026-12-11 문서 통합. 서비스는 미구현이다. 세부 미정은 OPENAPI_REVIEW를 따른다. 아래 기능·모델·관리 명령·화면은 아직 구현되지 않았다. 실행과 협업은 [START_HERE.md](../START_HERE.md), 검증 이력은 [ENVIRONMENT_CHECK.md](validation/ENVIRONMENT_CHECK.md)를 따른다. 서비스 개요는 루트 README.md에 둔다.
 
 ## 1. MVP와 경계

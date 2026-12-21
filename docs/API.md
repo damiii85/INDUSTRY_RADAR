@@ -1,5 +1,157 @@
 # MVP API 계약 v2
 
+## 게시글 스크랩
+
+- `PUT /api/radar/posts/{id}/scrap/`으로 스크랩하고 `DELETE`로 해제한다. 응답은 `{scrapped}`이며 반복해도 중복되지 않는다. `GET /api/radar/me/scraps/`는 본인의 활성 게시글 스크랩을 최신순으로 페이지 조회한다. 각 항목에는 게시글 ID, 제목, 기업명, 저장 시각이 있다. 게시글 응답의 `scrapped`는 현재 회원 기준이다.
+
+## 저장한 기업 비교 보고서
+
+- 기업 비교 응답의 `comparison_version`, 같은 비교에서 완료한 본인의 `strategy_id`, 기업 ID 두 개, 기준일, 해당하는 사업연도·회계 범위를 `POST /api/benchmark/me/reports/`에 보낸다. 서버는 비교와 AI 전략이 같은 버전인지 확인한 뒤 둘을 함께 저장한다. 비교 결과가 달라졌으면 409로 다시 비교하도록 안내한다.
+- `GET /api/benchmark/me/reports/`는 내 보고서 제목 구성 정보와 저장 시각을 페이지 조회한다. `GET /api/benchmark/me/reports/{id}/`는 저장 당시의 비교 결과와 AI 전략을 반환한다. 이전에 저장된 비교 전용 보고서에서는 전략이 null일 수 있다. 동일 회원·비교 버전은 목록에 한 번만 표시된다.
+- 비교 화면에서는 외부 AI 전송에 동의한 회원이 두 기업 비교를 시작하면 AI 전략을 이어서 실행한다. 전략 요청에 `comparison_version`이 있으면 서버는 외부 AI 호출 전에 현재 비교와 일치하는지 확인한다.
+
+## 기업 자동완성
+
+`GET /api/companies/suggestions/?q=ㅅㅅㅈㅈ`는 자동완성 후보를 최대 6건 반환한다. `q`는 필수이고 100자까지 받는다. 기업명과 코드의 정확·앞부분 일치, 초성 및 부분 일치를 먼저 보고, 자동완성에서는 입력한 글자가 순서대로 나타나는 이름도 후보에 포함한다. 같은 일치 단계에서는 현재 공시가 있는 기업과 상장 기업을 우선한다. 응답은 `{results: [{id, name, stock_code, corp_code}]}`다. 일반 기업 목록 검색도 초성을 지원한다.
+
+## 회원 회사 정보 기반 AI API 설계
+
+2026-12-14 시나리오 구현. **내 회사 분석 GET/POST는 구현했고 OpenAPI에도 반영했다.**
+추천/RAG는 아래 설계 단계이며 아직 구현하지 않았다.
+기존 회사 선택형 비교 endpoint는 보존하고 회원 자기소개 입력 경로를 추가한다.
+실제 구현 전에 OpenAPI·ERD/DBML·migration·serializer·화면을 이 설계와 함께 갱신한다.
+기존 본문의 sessionAuth는 과거 계약이며 실제 회원 API는 JWT Bearer 인증을 따른다.
+회사 입력/권한은 [ACCOUNT_ONBOARDING](ACCOUNT_ONBOARDING.md),
+계산·비용·실패 규칙은 [AI 시나리오](AI.md#회원-기준-5단계-시나리오-기능-설계)가 기준이다.
+
+| HTTP·경로 | 역할 | 권한·AI 호출 | 현재 상태 |
+|---|---|---|---|
+| GET/PUT `/api/accounts/me/company/` | 내 회사 정보 조회·저장 | 본인 회원, AI 0회 | 구현됨 |
+| GET `/api/benchmark/me/analysis/` | 현재 profile_hash·분석 상태·기존 결과·실행 가능 상태 조회 | 본인 회원, AI 0회 | 구현됨 |
+| POST `/api/benchmark/me/analysis/` | 저장한 내 회사 정보로 특징 추출·임베딩 | 회사 입력 회원, 최대 2회 | 구현됨 |
+| GET `/api/benchmark/me/recommendations/` | 본인의 마지막 추천 캐시 조회 | 회사 입력 회원, AI 0회 | 신규 설계 |
+| POST `/api/benchmark/me/recommendations/` | 과거 유사 기업·이후 사례 계산과 설명 묶음 생성 | 회사 입력+최신 특징 준비, 설명 최대 1회 | 신규 설계 |
+| POST `/api/radar/chat/` | 선택한 공시 범위 검색·질의응답 | 회사 입력 회원, 기본 최대 2회 | 기존 설계 경로, 서비스 미구현 |
+| GET `/api/companies/`, `/api/companies/{id}/`, `/reports/` | 실제 DB 기업 검색·상세·보고서 메타데이터 | 비회원 가능, AI 0회 | 구현·Vue 연결 완료 |
+| GET 기업 변화·사례·근거 경로 | 공개 승인 자료 탐색 | 비회원 가능, AI 0회 | 후속 구현 |
+
+본인 경로에 user_id나 임의 회사 소개를 받지 않는다. 서버가 request.user의 프로필을 읽는다.
+클라이언트가 다른 analysis_id를 보내면 소유권을 확인하고 404로 처리한다.
+필수 회사 정보는 회사명·사업 소개·산업이며 관심 키워드는 선택이다.
+RAG는 최신 회원 특징 생성 성공까지 요구하지 않지만 유효 회사 정보는 요구한다.
+
+### 요청·응답 설계
+
+아래 JSON은 **향후 계약 예시이며 실행 결과가 아니다.** 전체 필드 타입/길이/enum은 구현 시 OpenAPI에 추가한다.
+
+GET 내 분석은 `profile_hash`, `status`, `analysis_id`, `profile_summary`, `limitations`,
+`can_run`, `quota`를 반환한다. 정보 미입력도 준비 화면을 표시하도록
+status=profile_required로 조회할 수 있다. 실행 POST에서는 409 company_profile_required다.
+분석 상태는 profile_required / not_started / running / needs_more_information /
+ready_for_comparison / stale / failed로 구분한다. ready_for_comparison은 사용자 진술의
+기계 검사 완료이며 공시 사실의 전문가 승인이 아니다.
+
+회사 분석 POST:
+
+```json
+{"expected_profile_hash":"<GET에서 받은 현재 해시>","external_ai_consent":true}
+```
+
+현재 입력 해시가 다르면 409 profile_changed로 중단하며 새 정보를 다시 확인하게 한다.
+실행 안내를 확인하지 않으면 AI를 호출하지 않는다. 비밀번호·이메일·닉네임은 전송하지 않는다.
+완료 응답은 `analysis_id`, `status`, `profile_hash`, `current_business`, `interests`,
+`missing_information`, `limitations`, `cache_hit`를 포함한다. 각 추출값에는 원본 자기소개
+필드명·char_start/char_end·정확한 quote를 포함한다. 입력 불충분은 200
+needs_more_information이며 임베딩을 생략한다. 실제 API 오류는 5xx로 구분한다.
+
+추천 POST:
+
+```json
+{
+  "analysis_id": 7,
+  "expected_profile_hash": "<현재 프로필 해시>",
+  "candidate_years": [2021, 2022, 2023, 2024],
+  "as_of": "2026-12-14",
+  "limit": 3,
+  "external_ai_consent": true
+}
+```
+
+candidate_years는 지원하는 과거 스냅샷 연도 중 1~5개, limit은 1~5다. 현재 자기소개에
+reference_year나 rcept_no를 가짜로 부여하지 않는다. 각 후보는 일치 과거 보고서와 이후
+관찰 보고서를 구분해서 반환한다. as_of 이후 문서는 두 단계 모두 제외한다.
+
+응답은 `query`(source=member_profile, analysis_id, profile_hash, entered_at, as_of,
+candidate_years), `data_version`, `results`, `unknown_novelty_results`, `excluded`,
+`warnings`, `cache_hit`를 포함한다. results 항목은 과거 기업/연도/보고서·유사도·
+당시 사업·확장 분야·승인 사례·사건 시점·단계·근거·AI 설명으로 구성한다.
+unknown_novelty_results는 ‘처음 진출할 분야인지 추가 확인 필요’ 그룹이다.
+추천은 서버가 고정하고 AI는 순위를 바꾸지 않는다. AI 설명 실패는 계산 결과를
+유지한 200+explanation.status=unavailable+warning으로 반환한다.
+전체 데이터가 미준비면 409 analysis_not_ready, 적격 사례만 없으면 200 빈 결과다.
+
+RAG는 기존 company_id/years/case_id/as_of/question 범위를 유지하고
+`request_key`를 추가 설계한다. 동일 사용자의 같은 request_key는 같은 본문 해시와
+범위에만 사용할 수 있고 다르면 409 request_key_conflict다. 완료 결과는 짧은 기간
+재전송에 재사용한다. 초기 보존 시간 제안은 15분이며 만료 후 정리한다. 이는 대화
+이력 영구 저장 기능이 아니다. AIUsageEvent에는 질문 해시·임시 response_cache·expires_at을
+두고 원본 질문 전문은 기본적으로 저장하지 않는다. 저장 필드는 migration에 포함했지만
+RAG 재전송 처리·TTL 정리 기능은 아직 구현하지 않았다.
+
+### 공통 예외·비용 전제
+
+| HTTP·코드 | 조건 | 화면 처리 |
+|---|---|---|
+| 401 authentication_required | 익명/만료 인증 | 로그인 후 안전한 내부 경로 복귀 |
+| 409 company_profile_required | 회사 필수 정보 없음 | 회사 설정으로 안내 |
+| 409 profile_changed / profile_analysis_required | 입력 변경/맞춤 특징 미준비 | 최신 입력 확인·분석 시작 |
+| 409 analysis_in_progress | 같은 회원 유료 요청 진행 중 | 진행 상태 조회, 중복 실행 금지 |
+| 409 analysis_not_ready | 추천 데이터 공개 세트 미준비 | 자료 준비 안내, 즉석 수집 금지 |
+| 429 ai_quota_exceeded | 서버 사용량 한도 소진 | 사용 가능 시각·한도 표시 |
+| 502 citation_validation_failed | 허용하지 않은 ID/인용 불일치 | 답변 공개 차단·수동 재시도 안내 |
+| 503 ai_unavailable / 504 ai_timeout | GMS 오류/시간초과 | 안전한 안내, 자동 반복 금지 |
+
+캐시 소유권·입력/데이터 버전 유효성을 먼저 확인한 후 실제 유료 실행에만 예약·한도를 적용한다.
+단순 GET과 공개 조회는 어떤 상태에서도 GMS 호출을 일으키지 않는다. 신규 설계는 동기 응답으로
+시작하고 진행 중 상태를 GET으로 확인하며 별도 작업 큐가 있는 것처럼 202 완료를 약속하지 않는다.
+timeout 후 공급자 과금 여부는 불명일 수 있다. 오류 메시지에 공급자 본문·인증키·서버 경로를 넣지 않는다.
+
+현재 분석 API의 일일 한도는 MEMBER_AI_ANALYSES_PER_DAY(기본 2)이며 실패·시간초과 시도도
+사용량에 포함한다. actual_calls는 실제 청구 확정 횟수가 아닌 공급자 호출 시도 횟수다.
+한도·다음 KST 초기화 시각은 GET quota에서 확인한다. 입력 변경 중 완료된 결과는 stale로 표시한다.
+기존 마이페이지 회사 입력 아래 분석 시작·동의·결과·입력 변경·한도·오류 화면을 연결했다.
+상태 조회/새로고침/회사 저장은 POST 분석을 실행하지 않는다. 토큰 401만 한 번 갱신하며
+AI 서비스 502/503/504는 자동 재시도하지 않는다.
+
+### 공개 기업 API·화면 연결 (2026-12-14)
+
+GET companies는 이름/종목코드 부분 일치·고유번호 정확 일치, supported_only,
+industry(저장된 분류 또는 코드 정확 일치), year(수집 보고서 연도)를 받는다.
+page_size 기본 20/최대 50이며 next/previous는 상대 API 링크다. 없는 페이지는 404다.
+filters에 전체 저장 기업의 업종 선택지와 유효 수집 보고서 연도를 반환한다.
+
+analysis_status는 ready / review_required / data_pending / no_reports다. 현재 유효·비철회
+보고서의 승인 활성 스냅샷이 있으면 ready, 검토 대기 스냅샷이 있으면 review_required다.
+available_years는 승인 활성 스냅샷의 연도이고 collected_years는 수집 보고서의 연도다.
+두 집계 모두 연도 내림차순이다. 추천·RAG 준비 여부를 이 값으로 보장하지 않는다.
+검토 전 facts·특징·벡터·원문 저장 경로·다른 회원 정보는 공개 API에 포함하지 않는다.
+
+보고서는 as_of(KST 날짜 포함) 안에서 기업/사업연도/보고서 종류별 최신 버전을 선택한다.
+현재 is_current 플래그로 과거 선택을 대신하지 않으며, 철회된 최신 버전 뒤에 과거본을
+부활시키지 않는다. include_versions=true는 비선택 버전도 메타데이터로 반환한다.
+detail.profile은 공개 표시 항목 5개만 반환한다. 검색·상세·보고서는 외부 API 호출이 없다.
+
+2026-12-14 조사 흐름 보완: reports.business_overview는 파싱 검증을 통과한 공개 원문
+사업개요 문단(최대 2,000자), 절 제목·연도·접수번호·출처·문자 범위·잘림 여부를 반환한다.
+준비된 문단이 없으면 null이다. 검토 전 AI facts를 공개하는 기능이 아니며, 화면에
+‘공시 원문 발췌·전체 기업 요약 아님’을 표시한다. 기본정보는 현재 개황, 발췌는 선택 연도다.
+본문 해시가 다르거나 quarantined인 블록은 발췌에서 제외한다.
+활성 파서가 있으면 해당 버전, 없으면 현재 파서의 개별 검증 문단만 사용한다.
+
+> JWT 인증 구현 완료 범위와 현재 요청/응답은 [AUTH_API.md](AUTH_API.md)를 따른다. 아래 세션 기반 인증 상세·OpenAPI의 인증 응답은 이전 계약이며 사용하지 않는다. 회원가입·로그인·갱신·로그아웃·내 정보 6개 endpoint가 연결됐다. 업무 API는 아직 별도 구현 대상이다.
+
+> 2026-12-11 변경 승인: 회원 인증은 JWT, 닉네임·내 회사 정보 및 구글 로그인 최초 설정을 도입한다. 상세 입력·보안·구현 순서는 [회원·회사 입력 기준](ACCOUNT_ONBOARDING.md)을 따른다. 아래 세션/CSRF 로그인 응답과 기존 OpenAPI는 이전 계약이며 JWT 구현 전에 갱신해야 한다. 현재 JWT·구글 인증은 미구현이다.
+
 상태: 2026-12-10 통합 범위 사용자 승인, 세부 미정은 OPENAPI_REVIEW 참조, **모두 미구현**. 현재 config.urls는 비어 있다. 아래 JSON은 계약 예시이며 id/offset/점수는 미래 seed 예시다. 실제 DB 응답·실행 성공을 뜻하지 않는다. 공시 접수번호/짧은 양산 문구는 검증한 현대위아 원문 예를 사용한다. 데이터 상태와 선택 규칙은 [ERD.md](ERD.md), [AI.md](AI.md), [AI.md](AI.md)를 따른다.
 
 ## 1. 공통 규칙
@@ -254,12 +406,17 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 
 서비스 요구사항 IR-COMM-01/02, US-08, AC-08, 공식 F1202/F1205/F1208/NF1202. 작성자 서버 지정·읽기 공개·쓰기 회원·수정/삭제 작성자만. 관리자는 일반 작성자 endpoint를 우회하지 않고 별도 운영 숨김 명령 사용. 비활성 부모/글/댓글은 404다.
 
-- 게시글 목록 query: q(0~100자, 제목/본문 부분 일치), company_id(선택·양의 ID), page/page_size. company_id가 유효 형식이지만 존재하지 않으면 404, 존재하나 글이 없으면 빈 results. Post는 -created_at,-id, Comment는 created_at,id 정렬. 페이지는 공통 1/20·최대 50이며 잘못된/범위 밖 페이지는 400(데이터 0일 때 1페이지는 정상 빈 목록).
+- 게시글 목록 query: q(0~100자, 부분 일치), search_by(선택·title 또는 body, 생략 시 제목/본문 모두 검색), mine(true이면 로그인 계정의 글만 조회·비로그인 시 401), company_id(선택·양의 ID), page/page_size. company_id가 유효 형식이지만 존재하지 않으면 404, 존재하나 글이 없으면 빈 results. Post는 -created_at,-id, Comment는 -created_at,-id 정렬(최신 댓글 우선). 페이지는 공통 1/20·최대 50이며 잘못된/범위 밖 페이지는 400(데이터 0일 때 1페이지는 정상 빈 목록).
 - 생성 body: `{title,body,company_id?}`. title trim 1~200, body trim 1~10000. company_id는 생략/null 가능, 지정 시 실제 Company를 확인한다.
 - 게시글 PATCH: title/body/company_id 중 하나 이상. 생략 필드는 유지, company_id=null로 연결 해제. author/is_active/시각 입력 금지.
 - 댓글 목록 GET은 page/page_size만. 댓글 생성/PATCH body `{body}` trim 1~2000, post/author 입력 금지.
 - 생성 201·조회/수정 200·DELETE 204(body 없음), 검증 400·익명 쓰기 401·CSRF/타인 403·비공개/미존재 404. DELETE는 is_active=false, 물리 삭제 아님. 알 수 없는 필드 거절.
-- Post 응답 `{id,author:{id,username},company_id,title,body,created_at,updated_at}`. Comment 응답 `{id,post_id,author:{id,username},body,created_at,updated_at}`. 목록은 공통 페이지 외피. email·암호·비활성 상태는 노출하지 않는다. 상세 요청 query/body 없음.
+- Post 응답 `{id,is_mine,company_id,title,body,created_at,updated_at}`. Comment 응답 `{id,post_id,is_mine,body,created_at,updated_at}`. 목록은 공통 페이지 외피. 작성자 계정 정보는 응답에서 제외하며, 작성자에게만 is_mine이 true다. 상세 요청 query/body 없음.
+
+현재 커뮤니티 쓰기 요청과 좋아요 변경은 [JWT 인증 계약](AUTH_API.md)에 따라 `Authorization: Bearer <access>`를 사용한다. 조회는 공개다. 글 목록·상세 응답에는 view_count와 활성 댓글 수 comment_count를 포함한다. 글 상세 GET마다 1씩 증가하며 목록 조회와 수정 요청은 집계하지 않는다. 글 응답에는 연결 기업명 `company_name`(연결 없으면 null)을 포함하며, 글·댓글 응답에는 `liked`(현재 계정의 반응, 비회원은 false)와 `like_count`를 포함한다.
+
+- 글 좋아요는 `PUT /api/radar/posts/{id}/like/`, 댓글 좋아요는 `PUT /api/radar/comments/{id}/like/`로 추가한다. 같은 경로에 `DELETE`를 보내 취소한다. 본문은 없고 성공 응답은 200 `{liked,like_count}`다. 동일 요청을 반복해도 사용자당 한 건만 반영된다. 비회원은 401, 비활성 대상이나 비활성 부모 글은 404다.
+- `GET /api/radar/post-companies/?q=`는 게시글에 연결하거나 필터링할 기업을 찾아 `{results:[{id,name,stock_code}]}`를 반환한다. 기업명·종목코드로 검색하며 이름순 최대 30건이다.
 
 ### 기존 응답 보완
 
@@ -271,3 +428,30 @@ query 없음. body: company_id 필수, years 필수(사업연도 1~3개), case_i
 - 내부 data_pending은 공개 409 analysis_not_ready, 공급자 설정/한도/크레딧/일시 실패는 503 ai_unavailable로 매핑한다. timeout 504, 인용 차단 502는 유지한다.
 
 타임라인·사례 상세는 현재 명시된 두 DTO를 보존한다. 공통 구조 통일/축약형의 의미는 E02 미정이므로 모델 구현 전에 합의한다. 모든 미정이 해결된 최종 serializer라고 보고하지 않는다.
+
+
+2026-12-14: [Recommendation implementation, data review gates and validation](reviews/RECOMMENDATION_IMPLEMENTATION.md).
+
+추천 관측의 `event_date`는 계획 일정을 실제 사건일로 표시하지 않는다. planned 단계는 null이며, 제공된 인용문으로 일정이 확인된 경우 별도 `planned_event_date`를 반환한다. 계획 일정은 실제 실행·양산·매출의 증거가 아니다. [연도 연결·시점 검증](reviews/RECOMMENDATION_QUALITY_REVIEW.md).
+
+2026-12-15: `GET /api/companies/{id}/revenue-structures/` 추가. 선택 query는 `from_year`(2021), `to_year`(2025), `as_of`(오늘)이며 최대 10개년·미래 기준일 금지·승인/원문 검증·정정 유효 버전을 적용한다. 응답은 `{company_id,as_of,status,results,comparisons,warning}`. 금액·비중·증감률은 Decimal 문자열 또는 null이며 전체/부분 공개와 연결/별도·기간·분류를 보존한다. [매출 계약·외부 소스 확인 범위](DATA_SOURCE_EXTENSION.md)를 따른다. 입력 명령은 비공개 초안만 생성하며 공개 승인 API는 이번에 추가하지 않았다.
+
+2026-12-15: `GET /api/companies/{id}/research-evidence/?as_of=YYYY-MM-DD` 추가. 기본은 오늘이며 미래 날짜·미등록 query는 400. `{company_id,as_of,patents,statistics,score_eligible:false,warning}`를 반환한다. 저장된 공개 참고 자료만 조회하며 외부 API 호출은 없다. 특허는 기업명 검색 CANDIDATE이며 공개일·수집일을 검사한다. 산업 통계는 표/항목/분류/단위가 일치한 시계열을 반환하고 비교 조건 미확인 시 전년비는 null이다. [기업분석 근거 연결 계약](COMPANY_EVIDENCE.md)을 따른다.
+
+## 분석 대상 등록과 연간 사업 실적
+
+- `GET /api/accounts/me/analysis-target/`는 로그인한 회원의 `{target}`을 반환한다. 미등록이면 `target`은 `null`이다. 등록된 응답은 기업 ID, 기업명, 종목코드, DART 고유번호, 업종코드를 포함한다.
+- `PUT /api/accounts/me/analysis-target/`는 `{company_id}`로 기존 수집 기업을 저장한다. 기업이 없으면 `404`다. `DELETE`는 본인 선택을 해제하고 `204`를 반환한다. 응답은 `no-store`다.
+- `GET /api/companies/{id}/financials/`는 공개 저장 자료를 조회한다. `year`, `period=annual`, `scope=CFS|OFS`, `as_of`가 선택 인자다. `scope`를 생략하면 해당 연도의 연결 자료를 우선하며 응답에 실제 범위를 표시한다. `financial_metrics`는 통화, 매출·전기 매출, 매출 증가율, 매출원가·원가율·전기 대비 차이와 공시 출처를 반환한다. 금액과 비율은 십진 문자열 또는 `null`이다.
+- `history`는 선택 연도까지 최근 5개 사업연도 중 같은 회계 범위·통화로 확인한 매출을 반환한다. `operations`는 원문 셀과 단위를 대조한 R&D, 원재료, 생산·설비 항목이다. 보고서 기준일에 유효한 자료만 반환하며 화면 조회 시 OpenDART와 GMS를 호출하지 않는다.
+
+## DART 기업 두 곳 직접 비교
+
+`POST /api/benchmark/strategy/`는 로그인 회원이 고른 `company_id`, `peer_id`, 선택 `year`, `scope`, `as_of`, 필수 `external_ai_consent`를 검증한다. 공통 연도의 확인된 공시와 재무·운영·사례를 GMS에 보내 `new_business_opportunities`, `existing_business_improvements`, `missing_data`, 서버 출처 목록 `sources`를 반환한다. 각각의 제안은 제공된 source_id와 정확 인용을 포함한다. 결과는 회원별 AI 실행 기록에 저장하며 동일 근거·모델 재요청은 완료 캐시를 반환한다. 두 기업 자료가 부족하면 409, 출처 검증 실패는 502, 공급자 오류는 503, 시간 초과는 504다.
+
+매그나칩반도체처럼 사업보고서 대신 별도 감사보고서를 제출하는 기업은 `AUDIT` 보고서 유형을 사용한다. 일반기업회계기준 감사보고서와 다른 재무 작성 기준의 공시는 단순 차이 계산을 보류하고 각각의 금액·출처를 표시한다. `collect_audit_reports --corp-code 01442090`은 엄격 XML 및 기간·단위·계정 열을 확인한다. 2021년 원문은 보존했으며 현재 구조 검증에서 반영이 보류되었다.
+
+- `GET /api/companies/compare/?company_id=…&peer_id=…&year=…&scope=CFS&as_of=YYYY-MM-DD`는 명시적으로 고른 서로 다른 기업 두 곳의 저장된 공개 근거를 반환한다. `company_id`, `peer_id`는 필수다. 등록해 둔 분석 대상은 브라우저가 기본값으로 불러온다. 비교 API는 회원 설정을 변경하지 않는다.
+- 조건을 생략하면 가장 최근 공통 사업연도와 공통 회계 범위를 선택한다. 공통 범위에서 연결을 우선한다. 같은 회계 기간·범위·통화가 확인된 재무 지표만 내 기업에서 비교 기업 값을 빼서 차이를 반환한다. 같은 기업이나 미래 기준일은 `400`, 원장에 없는 기업은 `404`다.
+- 응답은 `company`, `peer`, `fiscal_year`, `available_years`, `shared_years`, `scope`, `available_scopes`, `industry_status`, `business_similarity`, `financial_comparison`을 포함한다. 각 기업의 `report`, `overview`, `financial_metrics`, `operations`, `revenue_structures`, `coverage`, `changes`에서 자료와 출처를 확인한다. 비교 시 선택한 범위에 승인 사례가 있으면 기존 사례 채팅으로 질문할 수 있다.
+- 기업 검색은 저장된 DART 기업 원장을 읽는다. 원장에만 존재하는 회사도 선택할 수 있으며, 공시나 검토 데이터가 없을 경우 응답에서 그 상태를 구분한다. 공식 원장은 `python backend/manage.py collect_company_catalog --download --apply`로 가져온다. 존재하는 기업의 기본정보와 공시 자료는 유지한다.

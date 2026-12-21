@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: INDUSTRY RADAR MVP API
-  version: 2.0.0-design
-  description: 2026-12-10 사용자 승인 통합 설계. 서비스는 모두 미구현. 기존 15개+커뮤니티 10개 operation. 120개 상장기업/2021~2025/600건 수집·유효 500건
-    목표, 공식 인정 단위 미정. AI/RAG 팀 Must. 세션+CSRF는 권고안이며 최종 방식·배포 origin은 미정. unsafe method CSRF, JSON 최대 32KiB. 남은 계약은
-    OPENAPI_REVIEW 참조. 예시는 실제 구현 응답이 아니다.
+  version: 2.1.0-partial-implementation
+  description: 2026-12-15 회원 분석·추천 MVP와 선택 AI 설명, 기업 조회·매출 구조를 구현했다. RAG는 승인 사례의 공시 발췌 키워드 검색·인용 답변을 첫 단계로 연결했다. 전체 문서 벡터/RRF 검색과 일부 설계 경로는 미구현.
+    기존 인증 경로의 sessionAuth는 과거 계약으로 현재 JWT 구현은 AUTH_API.md가 우선한다.
+    회원 분석은 본인 회사 정보와 명시적 실행 동의, 입력 해시, KST 일일 한도를 검증한다.
+    입력 예시는 계약 예시이며 실제 개인 정보를 포함하지 않는다. 남은 계약은 OPENAPI_REVIEW 참조.
 servers:
 - url: /
   description: 향후 Vue와 /api를 같은 origin으로 제공. Swagger Editor에서는 시각 검토용.
@@ -16,9 +17,558 @@ tags:
 - name: industry_radar
   description: 보고서/타임라인/사례/원문 근거/선택 범위 RAG. 기업 하위 URL도 이 앱 책임.
 - name: benchmark
-  description: 승인 특징 기반 현재·과거 유사도/신사업 후보 계산. 결과 저장 모델 없음.
+  description: 회원 분석과 사용량 저장 및 승인 공시 특징 기반 유사도/신사업 후보 설계.
 security: []
 paths:
+  /api/radar/me/scraps/:
+    get:
+      tags: [industry_radar]
+      summary: 로그인 회원의 게시글 스크랩 목록
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: 이전·다음 링크와 저장 시각이 있는 활성 게시글 스크랩 목록
+        '401':
+          description: 인증 필요
+  /api/radar/posts/{id}/scrap/:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    put:
+      tags: [industry_radar]
+      summary: 게시글 스크랩
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: scrapped가 true인 객체
+        '404':
+          description: 존재하지 않거나 삭제된 게시글
+    delete:
+      tags: [industry_radar]
+      summary: 게시글 스크랩 해제
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: scrapped가 false인 객체
+  /api/benchmark/me/reports/:
+    get:
+      tags: [benchmark]
+      summary: 내 기업 비교 보고서 목록
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: 두 기업 이름과 공시 연도, 회계 범위, 기준일, 저장 시각이 있는 페이지 응답
+    post:
+      tags: [benchmark]
+      summary: 현재 비교를 비공개 스냅샷으로 저장
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [company_id, peer_id, comparison_version, as_of, strategy_id]
+              properties:
+                company_id: {type: integer, minimum: 1}
+                peer_id: {type: integer, minimum: 1}
+                comparison_version: {type: string, minLength: 64, maxLength: 64}
+                year: {type: integer, minimum: 2015}
+                scope: {type: string, enum: [CFS, OFS]}
+                as_of: {type: string, format: date}
+                strategy_id: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: 동일 버전의 기존 보고서 반환
+        '201':
+          description: 새 보고서 ID와 목록 정보 반환
+        '409':
+          description: 데이터가 변경되어 재비교 필요
+  /api/benchmark/me/reports/{id}/:
+    get:
+      tags: [benchmark]
+      summary: 저장 당시의 기업 비교와 AI 전략 열기
+      security: [{bearerAuth: []}]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: 목록 정보에 comparison 스냅샷과 strategy 추가. 기존 비교 전용 보고서의 strategy는 null 가능
+        '404':
+          description: 본인에게 저장된 보고서 없음
+  /api/companies/suggestions/:
+    get:
+      tags: [companies]
+      operationId: company_suggestions
+      summary: 한글 초성·기업명·코드로 자동완성 후보 조회
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '200':
+          description: 일치도와 보고서 보유 여부로 정렬한 최대 6건
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    maxItems: 6
+                    items:
+                      type: object
+                      required: [id, name, stock_code, corp_code]
+                      properties:
+                        id: {type: integer}
+                        name: {type: string}
+                        stock_code: {type: string}
+                        corp_code: {type: string}
+        '400':
+          description: 검색어가 비어 있거나 요청 형식이 잘못됨
+  /api/benchmark/strategy/:
+    post:
+      tags: [benchmark]
+      summary: 선택한 DART 기업 두 곳의 공시 근거로 AI 전략 추천
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [company_id, peer_id, external_ai_consent]
+              properties:
+                company_id: {type: integer, minimum: 1}
+                peer_id: {type: integer, minimum: 1}
+                year: {type: integer, minimum: 2015}
+                scope: {type: string, enum: [CFS, OFS]}
+                as_of: {type: string, format: date}
+                external_ai_consent: {type: boolean, enum: [true]}
+                comparison_version: {type: string, minLength: 64, maxLength: 64}
+      responses:
+        '200':
+          description: 신사업 후보·기존 개선 과제·누락 자료·실제 인용 출처. 사용자별 완료 캐시 재사용
+        '400':
+          description: 입력 또는 동의 검증 실패
+        '401':
+          description: 로그인 필요
+        '409':
+          description: 양 기업의 공통 연도 자료 부족, 비교 버전 변경 또는 AI 실행 중
+        '502':
+          description: 생성 결과의 스키마·인용·원문 변경 검증 실패
+        '503':
+          description: AI 공급자 또는 설정 오류
+        '504':
+          description: AI 요청 시간 초과
+  /api/accounts/me/analysis-target/:
+    get:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 조회
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: target 값은 기업 객체 또는 null
+        '401':
+          description: 인증 필요
+    put:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 등록
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company_id]
+              additionalProperties: false
+              properties:
+                company_id: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: target 값에 등록한 기업 객체 반환
+        '400':
+          description: 잘못된 입력
+        '401':
+          description: 인증 필요
+        '404':
+          description: 수집된 기업 원장에서 해당 ID를 찾을 수 없음
+    delete:
+      tags: [accounts]
+      summary: 현재 회원의 DART 분석 대상 해제
+      security: [{bearerAuth: []}]
+      responses:
+        '204':
+          description: 회원의 분석 대상 해제
+        '401':
+          description: 인증 필요
+  /api/companies/{id}/financials/:
+    get:
+      tags: [industry_radar]
+      summary: 연간 매출·원가, 매출 추이와 검증된 운영 근거 조회
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: year
+        in: query
+        schema: {type: integer, minimum: 2015}
+      - name: period
+        in: query
+        schema: {type: string, enum: [annual], default: annual}
+      - name: scope
+        in: query
+        schema: {type: string, enum: [CFS, OFS]}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 기준일의 유효 공시, 조건을 맞춘 재무 수치와 원문 근거. 조회 시 외부 호출 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, as_of, period, fiscal_year, status, financial_metrics, available_scopes, history, operations]
+                properties:
+                  company_id: {type: integer}
+                  as_of: {type: string, format: date}
+                  period: {type: string, enum: [annual]}
+                  fiscal_year: {type: integer, nullable: true}
+                  status: {type: string, enum: [ready, data_pending]}
+                  available_scopes:
+                    type: array
+                    items: {type: string, enum: [CFS, OFS]}
+                  financial_metrics:
+                    type: object
+                    nullable: true
+                    properties:
+                      scope: {type: string, enum: [CFS, OFS]}
+                      currency: {type: string}
+                      revenue: {type: string}
+                      previous_revenue: {type: string, nullable: true}
+                      revenue_growth_percent: {type: string, nullable: true}
+                      cost_of_sales: {type: string, nullable: true}
+                      cost_ratio_percent: {type: string, nullable: true}
+                      previous_cost_ratio_percent: {type: string, nullable: true}
+                      cost_ratio_change_pp: {type: string, nullable: true}
+                      comparison_status: {type: string, enum: [comparable, period_unverified]}
+                      source: {type: object}
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        fiscal_year: {type: integer}
+                        revenue: {type: string}
+                        url: {type: string, format: uri}
+                  operations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: {type: integer}
+                        label: {type: string}
+                        value: {type: string}
+                        unit: {type: string}
+                        scope: {type: string}
+                        source: {type: object}
+        '400':
+          description: 기준일 또는 쿼리 검증 실패
+        '404':
+          description: 등록되지 않은 기업
+  /api/companies/compare/:
+    get:
+      tags: [companies]
+      operationId: compare_dart_companies
+      summary: 사용자가 고른 서로 다른 DART 기업 두 곳을 비교
+      parameters:
+      - name: company_id
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: peer_id
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: year
+        in: query
+        schema: {type: integer, minimum: 2015}
+      - name: scope
+        in: query
+        schema: {type: string, enum: [CFS, OFS]}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 두 기업의 공개 공시·재무·운영지표와 승인 변화 이력. 조건이 맞는 지표의 비교 차이를 제공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, fiscal_year, available_years, shared_years, scope, available_scopes, industry_status, business_similarity, financial_comparison, company, peer]
+                properties:
+                  as_of: {type: string, format: date}
+                  fiscal_year: {type: integer, nullable: true}
+                  available_years: {type: array, items: {type: integer}}
+                  shared_years: {type: array, items: {type: integer}}
+                  scope: {type: string, enum: [CFS, OFS], nullable: true}
+                  available_scopes: {type: array, items: {type: string, enum: [CFS, OFS]}}
+                  industry_status: {type: string, enum: [code_match, code_differs, unavailable]}
+                  business_similarity: {type: object}
+                  comparison_version: {type: string, description: 보고서 저장에 사용하는 비교 결과 버전}
+                  financial_comparison: {type: object}
+                  company: {type: object}
+                  peer: {type: object}
+        '400':
+          description: 같은 기업을 선택했거나 비교 조건이 잘못됨
+        '404':
+          description: 기업 원장에 존재하지 않는 기업
+  /api/companies/{id}/research-evidence/:
+    get:
+      tags: [industry_radar]
+      operationId: company_research_evidence_retrieve
+      summary: 저장된 기업 특허 후보·산업 참고 시계열 조회
+      description: 구현됨. 화면 조회 시 외부 API·AI 호출 없음. 기업명 기반 특허는 CANDIDATE로 표시하고 추천 점수에 사용하지 않는다. 수집일이 기준일보다 늦은 스냅샷과 공개일이 미래인 특허는 반환하지 않는다. 현재 개정 산업통계를 과거 공개값으로 간주하지 않는다.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 특허 표본 또는 null, 검증된 범위의 산업 시계열. 상세 계약은 docs/COMPANY_EVIDENCE.md.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, as_of, patents, statistics, score_eligible, warning]
+                properties:
+                  company_id: {type: integer}
+                  as_of: {type: string, format: date}
+                  patents:
+                    type: object
+                    nullable: true
+                    description: collected_at, data. data에 query_name, mapping_status, sample_count, patents, limitations, score_eligible=false. 특허는 출원번호·명칭·공개/출원/등록일·현재상태·초록·IPC·출원인명/식별번호·공식 안내 URL.
+                  statistics:
+                    type: array
+                    items:
+                      type: object
+                      description: collected_at, data. data에 범위·표/항목 ID·연도/값/단위/갱신일 points·최신 전년비 또는 null·비교상태·출처·한계·score_eligible=false.
+                  score_eligible: {type: boolean, enum: [false]}
+                  warning: {type: string}
+        '400':
+          description: 잘못된 날짜·미래 기준일·알 수 없는 query
+        '404':
+          description: 기업 없음
+  /api/companies/{id}/revenue-structures/:
+    get:
+      tags: [industry_radar]
+      operationId: company_revenue_structures_list
+      summary: 승인된 기간별 사업·제품 매출 구조와 같은 기준의 증감 비교
+      description: 외부 API 호출 없음. 공개 기준일의 유효 보고서·승인 수치·원문 근거만 사용. 실제 승인 데이터가 없으면 data_pending과 빈 배열. 부분 공개·근사값·불명 총액·분류 변경을 통해 주력 전환이나 신사업 성공을 단정하지 않는다. 세부 필드는 docs/DATA_SOURCE_EXTENSION.md를 따른다.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: as_of
+        in: query
+        schema: {type: string, format: date}
+      - name: from_year
+        in: query
+        schema: {type: integer, default: 2021, minimum: 1900, maximum: 9999}
+      - name: to_year
+        in: query
+        schema: {type: integer, default: 2025, minimum: 1900, maximum: 9999}
+      responses:
+        '200':
+          description: 검토된 매출 구조 또는 준비 대기. 사업연도 범위 최대 10개년.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, as_of, status, results, comparisons, warning]
+                properties:
+                  company_id: {type: integer}
+                  as_of: {type: string, format: date}
+                  status: {type: string, enum: [ready, data_pending]}
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      description: 보고서·기간·회계/분류·단위·총액 근거·부문 배열·공개 범위. 금액과 비중은 Decimal 문자열이며 불명은 null. 부문별 evidence와 검토된 comparable_key, 승인된 연결 사례 case_id 또는 null을 포함.
+                  comparisons:
+                    type: array
+                    items:
+                      type: object
+                      description: before_id, after_id, comparable, reasons, segments. 부문별 before/after 금액과 change_percent 문자열 또는 null. 비교 불가 시 수치를 계산하지 않음.
+                  warning: {type: string}
+        '400':
+          description: 잘못된 범위·미래 기준일·알 수 없는 필드
+        '404':
+          description: 기업 없음
+  /api/benchmark/me/recommendations/:
+    get:
+      tags:
+      - benchmark
+      operationId: benchmark_member_recommendations_retrieve
+      summary: 추천 준비 상태·범위 내 자료 수량·유효 캐시 조회
+      description: 구현됨. 본인만 접근, GMS 호출 없음. 승인/정정/프로필 변경 시 캐시 무효.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: company_id
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+          description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+      - name: candidate_years
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: integer
+            minimum: 2021
+            maximum: 2025
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          default:
+          - 2021
+          - 2022
+          - 2023
+          - 2024
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+      responses:
+        '200':
+          description: 정상 응답. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRecommendationPrepared'
+        '400':
+          description: 허용하지 않은 필드·중복 연도·미래 기준일·동의 누락.
+        '401':
+          description: JWT 인증 필요.
+        '404':
+          description: 본인 소유가 아닌 분석 또는 없는 기업.
+        '409':
+          description: 회사 정보·특징·비교 데이터 미준비, 입력 변경, 동시 유료 요청.
+        '429':
+          description: AI 설명 일일 한도. 기본 비교와 완료 캐시 조회는 별도.
+    post:
+      tags:
+      - benchmark
+      operationId: benchmark_member_recommendations_create
+      summary: 과거 유사 기업·이후 확장 사례 계산과 선택적 AI 설명
+      description: 구현됨. 기본 비교는 AI 0회. 승인된 사례가 있고 명시 동의한 설명만 최대 1회 호출. 실패 시 계산 결과+unavailable 경고를 200으로 반환.
+        자동 재시도 없음. 유사도는 성공 확률이 아니다.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRecommendationRequest'
+      responses:
+        '200':
+          description: 정상 응답. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRecommendationResult'
+        '400':
+          description: 허용하지 않은 필드·중복 연도·미래 기준일·동의 누락.
+        '401':
+          description: JWT 인증 필요.
+        '404':
+          description: 본인 소유가 아닌 분석 또는 없는 기업.
+        '409':
+          description: 회사 정보·특징·비교 데이터 미준비, 입력 변경, 동시 유료 요청.
+        '429':
+          description: AI 설명 일일 한도. 기본 비교와 완료 캐시 조회는 별도.
+  /api/benchmark/me/analysis/:
+    get:
+      tags: [benchmark]
+      operationId: benchmark_member_analysis_retrieve
+      summary: 내 회사 분석 상태와 입력 해시 조회
+      description: 구현됨. 조회는 GMS를 호출하지 않는다. 다른 회원의 분석은 반환하지 않는다.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: 회사 미입력 상태 또는 본인의 분석 결과·한도. Cache-Control no-store.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemberAnalysisResponse'}
+        '401':
+          description: JWT 인증 필요.
+    post:
+      tags: [benchmark]
+      operationId: benchmark_member_analysis_create
+      summary: 저장된 내 회사 정보 분석 시작
+      description: >-
+        구현됨. 서버의 본인 프로필만 사용한다. 동의와 최신 입력 해시 확인 후 구조화·임베딩 최대 2회.
+        성공 단계 재사용, 캐시 조회는 새 사용량 예약 없음. 관심만 변경하면 특징 재사용.
+        실제 네트워크 호출 중 DB 잠금을 유지하지 않는다. 일일 한도 기본 2회, KST 기준.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemberAnalysisRequest'}
+      responses:
+        '200':
+          description: 비교 준비/정보 보완/실행 중 입력 변경으로 stale. 캐시 여부 포함.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemberAnalysisResponse'}
+        '400':
+          description: 동의 누락·false, 잘못된 해시 또는 허용하지 않은 필드.
+        '401':
+          description: JWT 인증 필요.
+        '409':
+          description: company_profile_required / profile_changed / analysis_in_progress.
+        '429':
+          description: ai_quota_exceeded. 캐시 결과는 소진 후에도 조회 가능.
+        '502':
+          description: citation_validation_failed. 잘못된 인용은 결과 공개 차단.
+        '503':
+          description: ai_unavailable. 설정/인증/한도/응답 오류, 자동 재시도 없음.
+        '504':
+          description: ai_timeout. 과금 여부 불명으로 기록하고 자동 재시도하지 않음.
   /api/accounts/csrf/:
     get:
       tags:
@@ -239,7 +789,8 @@ paths:
       - companies
       operationId: companies_list
       summary: 기업 검색
-      description: 분석 미지원 기업도 검색 가능. q는 이름/종목코드 부분 일치, corp_code 정확 일치. name/corp_code 오름차순. 요청 안에서 즉석 수집하지 않음.
+      description: 구현됨. 공개 DB 조회만 수행하며 GMS·OpenDART를 호출하지 않는다. 분석 미지원 기업도 검색 가능. q는 이름/종목코드 부분 일치, corp_code
+        정확 일치. name/corp_code 오름차순. 요청 안에서 즉석 수집하지 않음.
       security: []
       parameters:
       - name: q
@@ -261,6 +812,19 @@ paths:
           default: false
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
+      - name: industry
+        in: query
+        schema:
+          type: string
+          maxLength: 40
+        description: 저장된 industry_category 또는 industry_code 정확 일치. 생략/빈 값 허용.
+      - name: year
+        in: query
+        schema:
+          type: integer
+          minimum: 1900
+          maximum: 9999
+        description: 현재 유효·비철회 수집 보고서 사업연도. 공개 분석 연도와 구분.
       responses:
         '200':
           description: 성공
@@ -294,6 +858,8 @@ paths:
                     results: []
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          description: 없는 기업 또는 존재하지 않는 결과 페이지.
       x-api-id: API-06
       x-service-requirements:
       - IR-COMP-01
@@ -307,7 +873,7 @@ paths:
       - companies
       operationId: companies_retrieve
       summary: 기업 기본정보
-      description: 기업 없으면 404. 분석 미준비여도 원장 기본정보는 200. body 없음.
+      description: 구현됨. 공개 DB 조회만 수행하며 GMS·OpenDART를 호출하지 않는다. 기업 없으면 404. 분석 미준비여도 원장 기본정보는 200. body 없음.
       security: []
       parameters:
       - $ref: '#/components/parameters/CompanyId'
@@ -339,7 +905,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: 없는 기업 또는 존재하지 않는 결과 페이지.
       x-api-id: API-07
       x-service-requirements:
       - IR-COMP-02
@@ -353,8 +919,8 @@ paths:
       - industry_radar
       operationId: industry_radar_company_reports_list
       summary: 기업 보고서 버전 목록
-      description: 기본은 연도별 cutoff 유효본. include_versions=true이면 cutoff 내 모든 공개 버전과 selected. fiscal_year/filed_at
-        내림차순. 과거 버전 없으면 최신 정정본으로 몰래 대체하지 않음.
+      description: 구현됨. 공개 DB 조회만 수행하며 GMS·OpenDART를 호출하지 않는다. 기본은 연도별 cutoff 유효본. include_versions=true이면
+        cutoff 내 모든 공개 버전과 selected. fiscal_year/filed_at 내림차순. 과거 버전 없으면 최신 정정본으로 몰래 대체하지 않음.
       security: []
       parameters:
       - $ref: '#/components/parameters/CompanyId'
@@ -363,7 +929,9 @@ paths:
         required: false
         description: 선택 사업연도.
         schema:
-          $ref: '#/components/schemas/FiscalYear'
+          type: integer
+          minimum: 1900
+          maximum: 9999
       - $ref: '#/components/parameters/AsOf'
       - name: include_versions
         in: query
@@ -408,7 +976,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: 없는 기업 또는 존재하지 않는 결과 페이지.
       x-api-id: API-08
       x-service-requirements:
       - IR-COMP-02
@@ -899,18 +1467,59 @@ paths:
       - F1209
       - F1211
   /api/radar/chat/:
+    get:
+      tags: [industry_radar]
+      summary: RAG 질문 이용 한도 조회
+      operationId: industry_radar_chat_status
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: 질문 이용 한도·검색 전략·현재 검색 가능한 승인 사례 목록·오늘 날짜. AI 호출 없음.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quota:
+                    type: object
+                    additionalProperties: true
+                  strategy:
+                    type: string
+                  today:
+                    type: string
+                    format: date
+                  cases:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        case_id:
+                          $ref: '#/components/schemas/DomainId'
+                        company_id:
+                          $ref: '#/components/schemas/DomainId'
+                        company_name:
+                          type: string
+                        title:
+                          type: string
+                        expansion_business:
+                          type: string
+                        years:
+                          type: array
+                          items:
+                            type: integer
+                      required: [case_id, company_id, company_name, title, expansion_business, years]
+                required: [quota, strategy]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags:
       - industry_radar
       operationId: industry_radar_chat_create
       summary: 선택 범위 RAG 질문
-      description: 로그인/CSRF 필수. company/years/as_of 및 선택 case 소유 기업 검증. 선택 범위를 자동 확장하지 않음. section-split 하이브리드 RRF/부모
-        블록/Top5. 허용 ID와 실제 제공 quote만 인용. 자료/검색 결과 0이면 답변 LLM 호출 없이 200 unknown. 공급자 오류는 503/504, 인용 실패는 502로 구분.
+      description: JWT 로그인·외부 AI 전송 동의 필수. 승인 활성 case_id 필수이며 기업·연도·기준일 범위를 자동 확장하지 않는다. 승인 인용과 앞뒤 각 최대 180자에서 키워드 검색 Top5를 사용한다. 최근 질문 최대 3개를 맥락 참고로 받아 생략된 질문 해석과 검색에 사용할 수 있다. 이전 AI 답변은 받지 않으며 사실 근거는 검색된 공시만 사용한다. 전체 문서 벡터/RRF 검색은 미구현. 검색 0건은 AI 호출 없이 unknown, 공급자 오류 503/504, 인용 실패 502, 호출 중 승인 변경 409.
       security:
-      - sessionAuth: []
+      - bearerAuth: []
       x-max-request-body-bytes: 32768
-      parameters:
-      - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
         required: true
         description: JSON UTF-8, 최대 32KiB. 알 수 없는 필드는 400. 필드 간 조건은 serializer/services 검증.
@@ -925,6 +1534,7 @@ paths:
                   years:
                   - 2025
                   case_id: 8
+                  external_ai_consent: true
                   question: 공조시스템은 언제 양산을 시작했나요?
                   as_of: '2026-12-07'
       responses:
@@ -955,7 +1565,7 @@ paths:
                       - 7. 기타 참고사항
                       source_url: https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785
                     retrieval:
-                      strategy: section-split-hybrid-rrf-v1
+                      strategy: approved-case-lexical-v2
                       top_k: 5
                       returned_chunks: 3
                     request_id: example-request-id
@@ -971,7 +1581,7 @@ paths:
                       as_of: '2026-12-07'
                     citations: []
                     retrieval:
-                      strategy: section-split-hybrid-rrf-v1
+                      strategy: approved-case-lexical-v2
                       top_k: 5
                       returned_chunks: 0
                     request_id: example-request-id
@@ -1018,6 +1628,18 @@ paths:
         schema:
           type: string
           maxLength: 100
+      - name: search_by
+        in: query
+        description: 제목 또는 본문을 지정한다. 생략하면 두 항목을 검색한다.
+        schema:
+          type: string
+          enum: [title, body]
+      - name: mine
+        in: query
+        description: true이면 로그인 계정이 작성한 게시글만 조회한다. 비로그인 요청은 401이다.
+        schema:
+          type: boolean
+          default: false
       - name: company_id
         in: query
         schema:
@@ -1487,6 +2109,11 @@ paths:
       - NF1202
 components:
   securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 실제 회원 API의 Access JWT. Refresh cookie와 혼용하지 않는다.
     sessionAuth:
       type: apiKey
       in: cookie
@@ -1566,6 +2193,653 @@ components:
       schema:
         type: string
   schemas:
+    MemberRecommendationRequest:
+      type: object
+      properties:
+        company_id:
+          type: integer
+          minimum: 1
+        as_of:
+          type: string
+          format: date
+          description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+        candidate_years:
+          type: array
+          items:
+            type: integer
+            minimum: 2021
+            maximum: 2025
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          default:
+          - 2021
+          - 2022
+          - 2023
+          - 2024
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+        analysis_id:
+          type: integer
+          minimum: 1
+        expected_profile_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        generate_explanation:
+          type: boolean
+          default: false
+        external_ai_consent:
+          type: boolean
+          default: false
+      required:
+      - analysis_id
+      - expected_profile_hash
+      additionalProperties: false
+      anyOf:
+      - properties:
+          generate_explanation:
+            enum:
+            - false
+      - required:
+        - generate_explanation
+        - external_ai_consent
+        properties:
+          generate_explanation:
+            enum:
+            - true
+          external_ai_consent:
+            enum:
+            - true
+    MemberRecommendationExplanation:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - not_requested
+          - ready
+          - unavailable
+        facts:
+          type: array
+          items:
+            type: string
+        inference:
+          type: string
+          nullable: true
+        unknowns:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+      required:
+      - status
+      - facts
+      - inference
+      - unknowns
+      - evidence
+    MemberRecommendationObservation:
+      type: object
+      properties:
+        observation_id:
+          $ref: '#/components/schemas/DomainId'
+        product:
+          type: string
+        stage:
+          $ref: '#/components/schemas/Stage'
+        event_date:
+          $ref: '#/components/schemas/PartialDate'
+        planned_event_date:
+          $ref: '#/components/schemas/PartialDate'
+        observed_year:
+          $ref: '#/components/schemas/FiscalYear'
+        observed_at:
+          type: string
+          format: date-time
+        subsequent_event:
+          type: string
+          enum:
+          - confirmed
+          - unknown
+        summary:
+          type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+      required:
+      - observation_id
+      - product
+      - stage
+      - event_date
+      - observed_year
+      - observed_at
+      - subsequent_event
+      - summary
+      - evidence
+    MemberRecommendationSuitability:
+      type: object
+      description: 분야 키워드에 따른 검토 보조. 직접/인접 연관성이 기술 전이·실행 가능성을 증명하지 않으며 checks는 일반 점검 기준이다.
+      properties:
+        version:
+          type: string
+        level:
+          type: string
+          enum: [direct, adjacent, unknown]
+        label:
+          type: string
+        basis:
+          type: array
+          items:
+            type: object
+            properties:
+              domain:
+                type: string
+              relation:
+                type: string
+                enum: [direct, adjacent]
+              member_evidence:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    field:
+                      type: string
+                    quote:
+                      type: string
+                  required: [field, quote]
+            required: [domain, relation, member_evidence]
+        target_domains:
+          type: array
+          items:
+            type: string
+        checks:
+          type: array
+          items:
+            type: string
+        limitations:
+          type: array
+          items:
+            type: string
+      required: [version, level, label, basis, target_domains, checks, limitations]
+    MemberDirectionProposal:
+      type: object
+      description: 회원 역량과 공시 사례를 연결한 검토 제안. 참여 방식은 확인된 진출 경로가 아니며 투자·수익을 예측하지 않는다.
+      properties:
+        version:
+          type: string
+        kind:
+          type: string
+          enum: [review_proposal]
+        status:
+          type: string
+          enum: [conditional_review, exploratory, needs_information]
+        target:
+          type: string
+        headline:
+          type: string
+        entry_role:
+          type: string
+          nullable: true
+        member_basis:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationSuitability/properties/basis/items'
+        observed_products:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              evidence:
+                $ref: '#/components/schemas/Citation'
+            required: [name, evidence]
+        public_evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        unconfirmed:
+          type: array
+          items:
+            type: string
+        validation_steps:
+          type: array
+          items:
+            type: object
+            properties:
+              action:
+                type: string
+              deliverable:
+                type: string
+              decision_rule:
+                type: string
+            required: [action, deliverable, decision_rule]
+        caution:
+          type: string
+      required: [version, kind, status, target, headline, entry_role, member_basis, observed_products, public_evidence, unconfirmed, validation_steps, caution]
+    MemberRecommendationCandidate:
+      type: object
+      properties:
+        candidate_key:
+          type: string
+        company_id:
+          $ref: '#/components/schemas/DomainId'
+        company_name:
+          type: string
+        matched_year:
+          $ref: '#/components/schemas/FiscalYear'
+        snapshot_id:
+          $ref: '#/components/schemas/DomainId'
+        case_id:
+          $ref: '#/components/schemas/DomainId'
+        title:
+          type: string
+        expansion_business:
+          type: string
+        subject:
+          type: object
+          additionalProperties: true
+        similarity_score:
+          type: number
+          minimum: -1
+          maximum: 1
+        novelty:
+          type: string
+          enum:
+          - unknown
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationObservation'
+        latest_stage:
+          $ref: '#/components/schemas/Stage'
+        suitability:
+          $ref: '#/components/schemas/MemberRecommendationSuitability'
+        direction_proposal:
+          $ref: '#/components/schemas/MemberDirectionProposal'
+        explanation:
+          $ref: '#/components/schemas/MemberRecommendationExplanation'
+        supporting_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+      required:
+      - candidate_key
+      - company_id
+      - company_name
+      - matched_year
+      - snapshot_id
+      - case_id
+      - title
+      - expansion_business
+      - subject
+      - similarity_score
+      - novelty
+      - timeline
+      - latest_stage
+      - suitability
+      - direction_proposal
+      - explanation
+    MemberHistoricalCompany:
+      type: object
+      properties:
+        company_id:
+          $ref: '#/components/schemas/DomainId'
+        name:
+          type: string
+        corp_code:
+          $ref: '#/components/schemas/CorpCode'
+        matched_year:
+          $ref: '#/components/schemas/FiscalYear'
+        snapshot_id:
+          $ref: '#/components/schemas/DomainId'
+        rcept_no:
+          $ref: '#/components/schemas/ReceiptNumber'
+        source_url:
+          type: string
+          format: uri
+        past_business:
+          type: string
+        reason:
+          type: string
+        similarity_score:
+          type: number
+          minimum: -1
+          maximum: 1
+      required:
+      - company_id
+      - name
+      - corp_code
+      - matched_year
+      - snapshot_id
+      - rcept_no
+      - source_url
+      - past_business
+      - reason
+      - similarity_score
+    MemberRecommendationResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ready
+          - no_candidates
+          - data_pending
+        query:
+          type: object
+          properties:
+            source:
+              type: string
+              enum:
+              - member_profile
+            analysis_id:
+              $ref: '#/components/schemas/DomainId'
+            profile_hash:
+              type: string
+            as_of:
+              type: string
+              format: date
+            candidate_years:
+              type: array
+              items:
+                $ref: '#/components/schemas/FiscalYear'
+            company_id:
+              type: integer
+              nullable: true
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 5
+          required:
+          - source
+          - analysis_id
+          - profile_hash
+          - as_of
+          - candidate_years
+          - company_id
+        algorithm_version:
+          type: string
+        grouping_version:
+          type: string
+        suitability_version:
+          type: string
+        direction_version:
+          type: string
+        suitability_summary:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [related, unconfirmed, no_cases]
+            related_candidate_count:
+              type: integer
+              minimum: 0
+          required: [status, related_candidate_count]
+        data_version:
+          type: string
+        eligible_company_count:
+          type: integer
+          minimum: 0
+        similar_companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberHistoricalCompany'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        unknown_novelty_results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        risk_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecommendationCandidate'
+        excluded:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              count:
+                type: integer
+                minimum: 0
+            required:
+            - code
+            - count
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+            - code
+            - message
+        cache_hit:
+          type: boolean
+      required:
+      - status
+      - query
+      - algorithm_version
+      - grouping_version
+      - data_version
+      - eligible_company_count
+      - similar_companies
+      - results
+      - unknown_novelty_results
+      - risk_cases
+      - excluded
+      - warnings
+      - cache_hit
+      nullable: true
+    MemberRecommendationPrepared:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - not_started
+          - ready
+          - stale
+          - data_pending
+          - profile_required
+          - profile_analysis_required
+        member:
+          $ref: '#/components/schemas/MemberAnalysisResponse'
+        scope:
+          type: object
+          properties:
+            company_id:
+              type: integer
+              minimum: 1
+            as_of:
+              type: string
+              format: date
+              description: KST 날짜 포함 기준일. 미래 날짜 거절, 생략 시 오늘.
+            candidate_years:
+              type: array
+              items:
+                type: integer
+                minimum: 2021
+                maximum: 2025
+              minItems: 1
+              maxItems: 5
+              uniqueItems: true
+              default:
+              - 2021
+              - 2022
+              - 2023
+              - 2024
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 5
+              default: 3
+          required:
+          - as_of
+          - candidate_years
+          - limit
+        catalog:
+          type: object
+          properties:
+            collected_companies:
+              type: integer
+              minimum: 0
+            collected_reports:
+              type: integer
+              minimum: 0
+            approved_snapshots:
+              type: integer
+              minimum: 0
+            pending_snapshots:
+              type: integer
+              minimum: 0
+            approved_cases:
+              type: integer
+              minimum: 0
+            pending_cases:
+              type: integer
+              minimum: 0
+          required:
+          - collected_companies
+          - collected_reports
+          - approved_snapshots
+          - pending_snapshots
+          - approved_cases
+          - pending_cases
+        explanation_quota:
+          type: object
+          required:
+          - limit
+          - used
+          - remaining
+          - resets_at
+          - timezone
+          properties:
+            limit:
+              type: integer
+              minimum: 0
+              nullable: true
+            used:
+              type: integer
+              minimum: 0
+            remaining:
+              type: integer
+              minimum: 0
+              nullable: true
+            enabled:
+              type: boolean
+              description: false이면 팀 프로젝트 일일 횟수 제한 해제. limit/remaining은 null.
+            resets_at:
+              type: string
+              format: date-time
+            timezone:
+              type: string
+              enum:
+              - Asia/Seoul
+        result:
+          $ref: '#/components/schemas/MemberRecommendationResult'
+        eligible_company_count:
+          type: integer
+          minimum: 0
+      required:
+      - status
+      - member
+      - scope
+      - catalog
+      - explanation_quota
+      - result
+    MemberAnalysisRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_profile_hash, external_ai_consent]
+      properties:
+        expected_profile_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: GET에서 받은 최신 본인 프로필 해시.
+        external_ai_consent:
+          type: boolean
+          enum: [true]
+          description: 현재 사업 소개·산업의 외부 AI 전송 목적·범위를 확인한 명시적 실행.
+    MemberFeature:
+      type: object
+      additionalProperties: false
+      required: [value, source_field, quote, char_start, char_end]
+      properties:
+        value: {type: string, maxLength: 400}
+        source_field: {type: string, enum: [business_description]}
+        quote: {type: string, minLength: 1}
+        char_start: {type: integer, minimum: 0}
+        char_end:
+          type: integer
+          minimum: 1
+          description: Python Unicode 문자 기준 끝 위치(exclusive), 서버가 정확한 인용에서 계산.
+    MemberProfileSummary:
+      type: object
+      properties:
+        current_business:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        products_services:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        capabilities:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        customer_groups:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        plans:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+    MemberAnalysisResponse:
+      type: object
+      required: [status, profile_hash, analysis_id, profile_summary, current_business,
+        interests, missing_information, limitations, can_run, quota, cache_hit]
+      properties:
+        status:
+          type: string
+          enum: [profile_required, not_started, running, needs_more_information,
+            ready_for_comparison, stale, failed]
+        profile_hash: {type: string, nullable: true}
+        result_profile_hash: {type: string, nullable: true}
+        analysis_id: {type: integer, nullable: true}
+        profile_summary: {$ref: '#/components/schemas/MemberProfileSummary'}
+        current_business:
+          type: array
+          items: {$ref: '#/components/schemas/MemberFeature'}
+        interests: {type: string}
+        missing_information: {type: array, items: {type: string}}
+        limitations: {type: array, items: {type: string}}
+        can_run:
+          type: boolean
+          description: 동시 실행/일일 한도 기준 새 유료 실행 가능 여부. 캐시 조회는 별도.
+        quota:
+          type: object
+          required: [limit, used, remaining, resets_at, timezone]
+          properties:
+            enabled: {type: boolean, description: false이면 일일 횟수 제한 없음}
+            limit: {type: integer, minimum: 0, nullable: true}
+            used: {type: integer, minimum: 0}
+            remaining: {type: integer, minimum: 0, nullable: true}
+            resets_at: {type: string, format: date-time}
+            timezone: {type: string, enum: [Asia/Seoul]}
+        cache_hit: {type: boolean}
+        error_code: {type: string}
     DomainId:
       type: integer
       description: 도메인 PK/FK. BigAutoField에 대응하는 양의 정수. JSON 숫자 유지.
@@ -1840,15 +3114,27 @@ components:
           description: 분석 지원 여부. 기업 검색 가능 여부와 구분.
         analysis_status:
           type: string
-          description: 기업별 분석 상태. 예시 ready. 보고서 analysis_state의 단순 별칭으로 확정하지 않는다.
-          example: ready
-          x-design-review: 기업 내 연도/공시별 상태 집계 규칙 및 전체 enum 미정
+          enum:
+          - ready
+          - review_required
+          - data_pending
+          - no_reports
+          description: 공개 승인 활성 스냅샷/검토 대기/처리 준비/보고서 없음 순으로 집계. 추천·RAG 준비와 별도.
         available_years:
           type: array
           items:
             $ref: '#/components/schemas/FiscalYear'
-          description: 서버가 선택 가능한 사업연도 집계. 승인/벡터/정정 상태의 포함 기준 합의 필요.
+          description: 현재 유효·비철회 보고서 중 approved+is_active 스냅샷이 있는 사업연도. 내림차순.
           uniqueItems: true
+        industry_category:
+          type: string
+          maxLength: 40
+        collected_years:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/FiscalYear'
+          description: 현재 유효·비철회 수집 보고서의 연도. 공개 분석 승인 여부와 구분.
       required:
       - id
       - corp_code
@@ -1858,6 +3144,8 @@ components:
       - is_supported
       - analysis_status
       - available_years
+      - industry_category
+      - collected_years
     CompanyDetail:
       type: object
       description: ''
@@ -1883,24 +3171,36 @@ components:
           description: 분석 지원 여부. 기업 검색 가능 여부와 구분.
         analysis_status:
           type: string
-          description: 기업별 분석 상태. 예시 ready. 보고서 analysis_state의 단순 별칭으로 확정하지 않는다.
-          example: ready
-          x-design-review: 기업 내 연도/공시별 상태 집계 규칙 및 전체 enum 미정
+          enum:
+          - ready
+          - review_required
+          - data_pending
+          - no_reports
+          description: 공개 승인 활성 스냅샷/검토 대기/처리 준비/보고서 없음 순으로 집계. 추천·RAG 준비와 별도.
         available_years:
           type: array
           items:
             $ref: '#/components/schemas/FiscalYear'
-          description: 서버가 선택 가능한 사업연도 집계. 승인/벡터/정정 상태의 포함 기준 합의 필요.
+          description: 현재 유효·비철회 보고서 중 approved+is_active 스냅샷이 있는 사업연도. 내림차순.
           uniqueItems: true
         profile:
           type: object
-          description: 현재 개황 JSON object. 과거 추천 특징으로 쓰지 않는다.
+          description: 공개 표시 항목 corp_name_eng/ceo_nm/hmpg_url/est_dt/acc_mt만 반환.
           additionalProperties: true
         profile_fetched_at:
           type: string
           description: 개황 수집 시점. 미수집이면 null.
           format: date-time
           nullable: true
+        industry_category:
+          type: string
+          maxLength: 40
+        collected_years:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/FiscalYear'
+          description: 현재 유효·비철회 수집 보고서의 연도. 공개 분석 승인 여부와 구분.
       required:
       - id
       - corp_code
@@ -1912,6 +3212,51 @@ components:
       - available_years
       - profile
       - profile_fetched_at
+      - industry_category
+      - collected_years
+    BusinessOverviewExcerpt:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: 공개 보고서의 파싱 검증된 원문 문단 발췌. AI 요약·추천이나 의미 승인 결과가 아님.
+      properties:
+        text:
+          type: string
+          minLength: 60
+          maxLength: 2000
+        source_block_id:
+          $ref: '#/components/schemas/DomainId'
+        section_path:
+          type: array
+          items:
+            type: string
+        fiscal_year:
+          $ref: '#/components/schemas/FiscalYear'
+        rcept_no:
+          $ref: '#/components/schemas/ReceiptNumber'
+        source_url:
+          type: string
+          format: uri
+        char_start:
+          type: integer
+          enum:
+          - 0
+        char_end:
+          type: integer
+          minimum: 60
+          maximum: 2000
+        truncated:
+          type: boolean
+      required:
+      - text
+      - source_block_id
+      - section_path
+      - fiscal_year
+      - rcept_no
+      - source_url
+      - char_start
+      - char_end
+      - truncated
     Report:
       type: object
       description: ''
@@ -1949,6 +3294,20 @@ components:
           type: string
           description: 서버가 보고서에서 연결한 키 없는 공시 URL.
           format: uri
+        report_name:
+          type: string
+        is_withdrawn:
+          type: boolean
+        analysis_status:
+          type: string
+          enum:
+          - ready
+          - review_required
+          - data_pending
+          - no_reports
+          description: 공개 승인 활성 스냅샷/검토 대기/처리 준비/보고서 없음 순으로 집계. 추천·RAG 준비와 별도.
+        business_overview:
+          $ref: '#/components/schemas/BusinessOverviewExcerpt'
       required:
       - id
       - fiscal_year
@@ -1960,6 +3319,10 @@ components:
       - selected
       - analysis_state
       - source_url
+      - report_name
+      - is_withdrawn
+      - analysis_status
+      - business_overview
     Citation:
       type: object
       description: 공개 API 인용 구조. 저장 evidence의 hash/start/end/claim_key와 다르며 메타데이터를 서버에서 보강한다.
@@ -1991,6 +3354,28 @@ components:
           type: integer
           minimum: 0
           description: 원문 제외 끝 위치. start<end, text[start:end]==quote 서비스 검증.
+        excerpt:
+          type: object
+          description: 같은 검증된 원문 블록에서 근거 앞뒤 각 최대 180자를 추가한 발췌. 인접 문서나 문장을 합성하지 않는다.
+          properties:
+            before:
+              type: string
+            highlight:
+              type: string
+              description: 기존 quote와 동일한 정확 인용.
+            after:
+              type: string
+            start:
+              type: integer
+              minimum: 0
+            end:
+              type: integer
+              minimum: 0
+            leading_omitted:
+              type: boolean
+            trailing_omitted:
+              type: boolean
+          required: [before, highlight, after, start, end, leading_omitted, trailing_omitted]
         is_superseded:
           type: boolean
           description: 요청 기준의 선택 버전과 비교한 정정 전 여부. 서버 계산.
@@ -2594,28 +3979,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FiscalYear'
-          description: 서버에서 중복 제거 후 1~3개. 원시 배열에 maxItems=3/uniqueItems를 강제하면 중복 제거 계약을 바꾸므로 생략.
+          description: 선택 사업연도 1~3개. 중복은 400으로 거절.
           minItems: 1
-          x-distinct-items-range:
-          - 1
-          - 3
+          maxItems: 3
+          uniqueItems: true
         case_id:
           $ref: '#/components/schemas/DomainId'
         question:
           type: string
           description: 선택 범위 공시 질문. 공백 처리 규칙은 구현 시 검토.
-          minLength: 1
-          maxLength: 1000
+          minLength: 2
+          maxLength: 500
         as_of:
           $ref: '#/components/schemas/AsOf'
+        external_ai_consent:
+          type: boolean
+          enum: [true]
+        previous_questions:
+          type: array
+          maxItems: 3
+          description: 동일 범위의 최근 사용자 질문만 전송. 사실 근거가 아닌 맥락 참고이며 이전 AI 답변은 포함하지 않는다.
+          items:
+            type: string
+            minLength: 2
+            maxLength: 500
       required:
       - company_id
       - years
       - question
+      - case_id
+      - external_ai_consent
       additionalProperties: false
     RagScope:
       type: object
-      description: 요청 case_id 생략 시 scope에도 생략하는 것으로 표현. null/생략 정책은 팀 검토 대상.
+      description: 첫 구현은 승인된 사례 하나를 필수로 선택한다. 회사·사례·선택 연도·기준일을 자동 확장하지 않는다.
       properties:
         company_id:
           $ref: '#/components/schemas/DomainId'
@@ -2635,6 +4032,7 @@ components:
       - company_id
       - years
       - as_of
+      - case_id
     Retrieval:
       type: object
       description: ''
@@ -2642,7 +4040,7 @@ components:
         strategy:
           type: string
           description: 검색 전략 버전.
-          example: section-split-hybrid-rrf-v1
+          example: approved-case-lexical-v2
         top_k:
           type: integer
           description: 현재 계약 Top5. 향후 변경은 계약 검토.
@@ -2679,6 +4077,19 @@ components:
         request_id:
           type: string
           description: 요청 추적 ID.
+        cache_hit:
+          type: boolean
+        claims:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            properties:
+              statement:
+                type: string
+              citation:
+                $ref: '#/components/schemas/Citation'
+            required: [statement, citation]
       required:
       - answer
       - unknown
@@ -2710,6 +4121,23 @@ components:
             $ref: '#/components/schemas/CompanySummary'
           description: 현재 페이지 결과.
           maxItems: 50
+        filters:
+          type: object
+          properties:
+            industries:
+              type: array
+              items:
+                type: object
+                properties:
+                  industry_category:
+                    type: string
+                  industry_code:
+                    type: string
+            years:
+              type: array
+              items:
+                $ref: '#/components/schemas/FiscalYear'
+          description: 저장된 전체 기업의 업종과 현재 유효 수집 보고서 연도. 화면 필터 선택지.
       required:
       - count
       - next
@@ -2842,7 +4270,10 @@ components:
         updated_at:
           type: string
           format: date-time
+        scrapped:
+          type: boolean
       required:
+      - scrapped
       - id
       - author
       - company_id

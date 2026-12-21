@@ -1,0 +1,18 @@
+{
+  "version": "reviewed-sources-v1",
+  "as_of": "20261218",
+  "reports": [
+    {
+      "corp_code": "00126380",
+      "year": 2023,
+      "receipt": "20240312000736",
+      "raw_sha256": "3e452c1a4b1abf58c7f5df3b4dc458184e182ff0e7026b83a200b5e39353cd22"
+    },
+    {
+      "corp_code": "00126380",
+      "year": 2024,
+      "receipt": "20250311001085",
+      "raw_sha256": "606ffc728a5a275fcfc27d798560f3fd73e9880641399389d72b35fdc1fbb2d6"
+    }
+  ]
+}

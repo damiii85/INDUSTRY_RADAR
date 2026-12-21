@@ -178,6 +178,104 @@ class CaseObservation(models.Model):
         ]
 
 
+class CompanyFinancialSnapshot(models.Model):
+    report = models.ForeignKey(BusinessReport, on_delete=models.PROTECT)
+    scope = models.CharField(max_length=3, choices=[('CFS', '연결'), ('OFS', '별도')])
+    currency = models.CharField(max_length=3)
+    accounts = models.JSONField(default=dict)
+    source_hash = models.CharField(max_length=64)
+    collected_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['report', 'scope'], name='financial_report_scope_uq',
+        )]
+
+
+class ReportOperatingFact(models.Model):
+    block = models.ForeignKey(SourceBlock, on_delete=models.PROTECT)
+    unit_block = models.ForeignKey(
+        SourceBlock, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='operating_units',
+    )
+    metric_key = models.SlugField(max_length=80)
+    label = models.CharField(max_length=100)
+    reported_value = models.CharField(max_length=200)
+    unit = models.CharField(max_length=20, blank=True)
+    scope = models.CharField(max_length=180, blank=True)
+    row_index = models.PositiveSmallIntegerField()
+    column_index = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['block', 'metric_key'], name='operating_block_metric_uq',
+        )]
+
+
+class RevenueStructure(models.Model):
+    """One explicitly reviewed accounting/classification basis for a period."""
+
+    report = models.ForeignKey('BusinessReport', on_delete=models.PROTECT)
+    period_start = models.DateField()
+    period_end = models.DateField()
+    period_kind = models.CharField(max_length=16)  # annual/quarter/half_year/ytd
+    accounting_scope = models.CharField(max_length=16)  # consolidated/separate
+    accounting_basis = models.CharField(max_length=80)
+    classification_basis = models.CharField(max_length=120)
+    coverage_status = models.CharField(max_length=16, default='partial')
+    currency = models.CharField(max_length=3)
+    unit_multiplier = models.PositiveBigIntegerField(default=1)
+    total_revenue = models.DecimalField(max_digits=28, decimal_places=6, null=True, blank=True)
+    total_evidence = models.JSONField(default=list)
+    input_hash = models.CharField(max_length=64)
+    review_status = models.CharField(default='review_required')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                    null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['report', 'period_start', 'period_end', 'period_kind',
+                    'accounting_scope', 'accounting_basis', 'classification_basis', 'currency'],
+            name='revenue_structure_basis_uq',
+        )]
+
+
+class RevenueSegment(models.Model):
+    structure = models.ForeignKey(RevenueStructure, on_delete=models.PROTECT,
+                                 related_name='segments')
+    label = models.CharField(max_length=200)
+    # Explicit reviewed mapping, never generated from similar labels automatically.
+    comparable_key = models.CharField(max_length=120, blank=True)
+    case = models.ForeignKey(BusinessCase, on_delete=models.PROTECT, null=True, blank=True)
+    revenue = models.DecimalField(max_digits=28, decimal_places=6)
+    reported_share = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    amount_precision = models.CharField(max_length=16, default='exact')
+    evidence = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['structure', 'label'],
+                                               name='revenue_segment_label_uq')]
+
+
+class CompanyEvidenceSnapshot(models.Model):
+    """Sanitized public-source context, isolated from approved DART/AI facts."""
+
+    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT)
+    provider = models.CharField(max_length=16)
+    scope_key = models.CharField(max_length=120)
+    payload = models.JSONField(default=dict)
+    content_hash = models.CharField(max_length=64)
+    collected_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['company', 'provider', 'scope_key', 'content_hash'],
+            name='company_evidence_content_uq',
+        )]
+
+
 class DocumentChunk(models.Model):
     report = models.ForeignKey('BusinessReport', on_delete=models.PROTECT)
     parser_version = models.CharField()
@@ -223,6 +321,7 @@ class InsightPost(models.Model):
     )
     title = models.CharField(max_length=200)
     body = models.TextField(validators=[MaxLengthValidator(10000)])
+    view_count = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
@@ -255,4 +354,37 @@ class InsightComment(models.Model):
                 fields=["post", "is_active", "created_at", "id"],
                 name="comment_post_active_ix",
             ),
+        ]
+
+
+class InsightPostLike(models.Model):
+    post = models.ForeignKey(InsightPost, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["post", "user"], name="insight_post_like_unique"),
+        ]
+
+
+class InsightPostScrap(models.Model):
+    post = models.ForeignKey(InsightPost, on_delete=models.CASCADE, related_name="scraps")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "post"], name="insight_post_scrap_unique"),
+        ]
+
+
+class InsightCommentLike(models.Model):
+    comment = models.ForeignKey(
+        InsightComment, on_delete=models.CASCADE, related_name="likes",
+    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["comment", "user"], name="insight_comment_like_unique"),
         ]

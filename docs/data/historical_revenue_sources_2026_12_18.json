@@ -1,0 +1,24 @@
+{
+  "version": "reviewed-sources-v1",
+  "as_of": "20261218",
+  "reports": [
+    {
+      "corp_code": "00126478",
+      "year": 2023,
+      "receipt": "20240315000850",
+      "raw_sha256": "210c71bbfb76f665acb51b8317ea0ac7c840a52c2873e239843a6ec406531b2d"
+    },
+    {
+      "corp_code": "00126478",
+      "year": 2024,
+      "receipt": "20250319000397",
+      "raw_sha256": "a837a69a4a5fc457c4c8f3f18ccbbf370478b5480928b059b98e6b5121419da5"
+    },
+    {
+      "corp_code": "00126362",
+      "year": 2024,
+      "receipt": "20250311001275",
+      "raw_sha256": "ffb4a013c71572e8a4a928bd6b1993faf1bb0263b1ef50190905093b3d58a43d"
+    }
+  ]
+}
