@@ -1,0 +1,36 @@
+
+stages:
+  - verify
+  - deploy
+
+verify_runner:
+  stage: verify
+  tags:
+    - deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feature/ci-cd"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
+  script:
+    - echo "GitLab Runner connected"
+    - whoami
+    - docker --version
+    - docker compose version
+    - docker ps
+    - bash -n scripts/deploy_aws.sh
+    - echo "Runner verification completed"
+
+deploy_aws:
+  stage: deploy
+  tags:
+    - deploy
+  resource_group: production
+  interruptible: false
+  timeout: 30m
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: manual
+      allow_failure: false
+  script:
+    - bash scripts/deploy_aws.sh
+  environment:
+    name: production

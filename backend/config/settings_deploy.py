@@ -45,7 +45,9 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR.parent / "staticfiles"
 
 # Enable limits by default in a public demo; API usage may still consume GMS quota.
-AI_DAILY_LIMITS_ENABLED = True
+AI_DAILY_LIMITS_ENABLED = os.getenv(
+    'AI_DAILY_LIMITS_ENABLED', 'true'
+).lower() in {'true', '1', 'yes'}
 
 # Do not accidentally enable OAuth with a development callback URL.
 for provider in ("GOOGLE", "KAKAO"):
