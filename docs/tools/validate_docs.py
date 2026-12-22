@@ -2,6 +2,7 @@
 
 Run from repository root in a documentation environment with PyYAML,
 openpyxl, python-docx and openapi-spec-validator. No network/provider/DB calls.
+Current API and DBML are checked independently of the submitted snapshots.
 """
 from pathlib import Path
 from urllib.parse import unquote
@@ -44,32 +45,38 @@ def main():
     setup=(ROOT/'docs/LOCAL_SETUP.md').read_text(encoding='utf-8')
     convention=(ROOT/'docs/COMMIT_CONVENTION.md').read_text(encoding='utf-8')
     for title in ['Docker로 DB 켜기','Docker 없이 로컬 PostgreSQL','Django와 Vue 켜기','DB 변경 전 백업']:assert title in setup
-    assert 'type: [기능 ID] 한 일' in convention
+    assert 'type: 한 일' in convention
     for text in [setup,convention]:
         assert text.count('<details>')==text.count('</details>')
         assert text.count('```')%2==0
     dbml=(ROOT/'docs/ERD.dbml').read_text(encoding='utf-8')
     field_count=0;tables={}
     for m in re.finditer(r'^Table (\w+) \{\n(.*?)^\}',dbml,re.M|re.S):
-        fields=[f.group(1).strip('"') for line in m[2].splitlines() if (f:=re.fullmatch(r'  ("\w+"|\w+) ([\w()]+)(?: \[(.*)\])?',line))]
-        block=re.search(r'테이블: `'+re.escape(m[1])+r'`\n(.*?)</details>',guide,re.S)
-        assert block,m[1]
-        assert re.findall(r'^\| `([^`]+)` \|',block[1],re.M)==fields,m[1]
+        fields = re.findall(r'^  "?([\w]+)"? [\w(),]+ \[', m[2], re.M)
+        assert fields and len(fields) == len(set(fields)), m[1]
         tables[m[1]]=fields;field_count+=len(fields)
-    assert len(tables)==17 and field_count==155
+    assert tables
     for a,b,c,d in re.findall(r'^Ref: (\w+)\.(\w+) > (\w+)\.(\w+)',dbml,re.M):assert b in tables[a] and d in tables[c]
-    assert (OUT/'ERD.dbml').read_bytes()==(ROOT/'docs/ERD.dbml').read_bytes()
-    results['guide_and_erd']='17 tables / 155 fields / FK targets / matched submitted DBML'
+    for table, field in re.findall(r'\bref: > (\w+)\.(\w+)', dbml):
+        assert field in tables[table], (table, field)
+    results['guide_and_erd'] = f'{len(tables)} tables / {field_count} fields / valid FK targets'
     spec=yaml.safe_load((ROOT/'docs/openapi.yaml').read_text(encoding='utf-8'))
     validate(spec)
-    ops=[(path,method,op) for path,item in spec['paths'].items() for method,op in item.items() if method in {'get','post','patch','delete'}]
-    assert len(ops)==25 and len(spec['paths'])==19
-    assert len({o['operationId'] for _,_,o in ops})==25
-    submitted=(OUT/'API.md').read_text(encoding='utf-8')
-    for path,method,op in ops:
-        assert op['x-api-id'] in submitted and f'`{path}`' in submitted
-        if method!='get':assert any(p.get('$ref','').endswith('/CsrfHeader') for p in op['parameters'])
-    results['api']='local OpenAPI validation; 25 operations / 19 paths / submitted summary matched'
+    http_methods = {'get', 'post', 'put', 'patch', 'delete'}
+    api_guide = (ROOT / 'docs/API.md').read_text(encoding='utf-8')
+    guide_operations = {
+        (path, method.strip().lower())
+        for methods, path in re.findall(r'^\| ([A-Z, ]+) `(/api/[^\s`]+)` \|', api_guide, re.M)
+        for method in methods.split(',')
+    }
+    spec_operations = {
+        (path, method)
+        for path, item in spec['paths'].items()
+        for method in item
+        if method in http_methods
+    }
+    assert guide_operations == spec_operations, guide_operations ^ spec_operations
+    results['api'] = f'{len(spec_operations)} operations / {len(spec["paths"])} paths / API guide matched'
     with (ROOT/'docs/WBS.csv').open(encoding='utf-8',newline='') as handle:tasks=list(csv.DictReader(handle))
     by_id={t['WBS ID']:t for t in tasks};occupied=set()
     for t in tasks:

@@ -28,11 +28,9 @@ user 응답에 can_change_nickname을 추가한다. 자동 생성 이후 최초 
 
 ## Vue 연결 후속 (feature/auth-ui)
 
-기존 AuthPage 디자인을 유지해 login_id·필수 이메일·자동 닉네임 API를 연결했다. 가입 성공 후 로그인, 로그인 성공 후 기업 검색으로 이동한다. 공통 auth.js는 Access를 메모리에만 두며 새 페이지 진입 시 CSRF 조회→Refresh→내 정보로 로그인 상태를 복구한다. Header의 로그인/로그아웃 상태와 MyPage의 기본 계정 표를 연결했다. 갱신은 한 페이지 내 중복 요청을 공유한다. 다중 탭의 동시 Refresh 경합은 별도 브라우저 검증 대상이다.
+AuthPage는 login_id·필수 이메일·자동 닉네임 API를 사용한다. 가입 성공 후 로그인으로 이동하며 로그인 성공 시 요청한 내부 경로 또는 기업 검색으로 이동한다. auth.js는 Access를 메모리에 두고 새 페이지에서 먼저 Refresh 쿠키 존재 여부를 확인한다. 쿠키가 있으면 CSRF 조회→Refresh→내 정보 순으로 로그인 상태를 복구한다. 한 페이지의 동시 갱신 요청은 공유한다.
 
-입력 오류·CSRF·요청 제한·네트워크 실패를 표시하고 제출 중 중복 입력을 막는다. 현재 프로필 수정·회사 정보·커뮤니티 인증 API 연결은 별도 작업이다. 실브라우저에서 가입→로그인→페이지 이동/새로고침→마이페이지→로그아웃을 최종 확인해야 한다.
-
-2026-12-11 feature/auth-jwt 구현. 기존 API.md/openapi.yaml의 세션 기반 인증 5개 operation을 대체하는 현재 인증 계약이다. 비인증 업무 API는 기존 계약을 유지한다. 신규 migration은 없다. 회원 프로필 변경·회사 프로필 CRUD·Google 로그인·이메일 소유 검증은 이번 범위 밖이다.
+입력 오류·CSRF·요청 제한·네트워크 실패를 표시하고 제출 중 중복 입력을 막는다. 프로필·회사 정보·커뮤니티 쓰기는 같은 Access 인증을 사용한다.
 
 ## 요청 순서
 
@@ -48,7 +46,7 @@ user 응답에 can_change_nickname을 추가한다. 자동 생성 이후 최초 
 | Method / URL | 입력 | 성공 | 인증 |
 |---|---|---|---|
 | GET /api/accounts/csrf/ | 없음 | 200 {csrf_token} | 공개 |
-| POST /api/accounts/signup/ | login_id,password,password_confirm,email | 201 {user} | 공개+CSRF |
+| POST /api/accounts/signup/ | login_id,password,password_confirm,email 및 최신 정책 동의 필드 | 201 {user} | 공개+CSRF |
 | POST /api/accounts/login/ | login_id,password | 200 {access,user,csrf_token} + Refresh 쿠키 | 공개+CSRF |
 | POST /api/accounts/token/refresh/ | {} + Refresh 쿠키 | 200 {access} + 교체 Refresh 쿠키 | CSRF |
 | POST /api/accounts/logout/ | {} + 선택적 Refresh 쿠키 | 204 본문 없음, 쿠키 삭제 | CSRF |
@@ -57,10 +55,20 @@ user 응답에 can_change_nickname을 추가한다. 자동 생성 이후 최초 
 가입 예시:
 
 ```json
-{"login_id":"radarmember1","password":"<사용자 입력>","password_confirm":"<같은 값>","email":"member@example.com"}
+{
+  "login_id": "radarmember1",
+  "email": "member@example.com",
+  "password": "<사용자 입력>",
+  "password_confirm": "<같은 값>",
+  "terms_accepted": true,
+  "privacy_accepted": true,
+  "cookies_accepted": true,
+  "policy_version": "<정책 응답의 version>",
+  "document_hash": "<정책 응답의 document_hash>"
+}
 ```
 
-user 응답은 {id,login_id,email,nickname}이다. 기존 회원에 AccountProfile이 없으면 nickname은 null이다. 가입은 자동 로그인하지 않는다. 회사 입력은 가입 필수 조건이 아니다. 이메일은 형식을 검증하지만 소유를 인증하지 않았으며 중복도 허용한다. 로그인 식별자는 login_id이다. 닉네임도 중복 허용이다. 알 수 없는 입력 필드·빈 아이디·비밀번호 불일치·취약한 비밀번호·아이디 중복은 400이다. 사용자와 프로필 생성은 같은 transaction으로 처리하며 암호는 해시 저장한다.
+user 응답은 {id,login_id,email,nickname,can_change_nickname,requires_consent}다. 기존 회원에게 AccountProfile이 없으면 nickname은 null이다. 가입 후 로그인은 별도로 한다. 회사 입력은 선택이고, 로그인 식별자는 login_id다. 일반 가입은 이메일 형식을 검증하고 이메일·닉네임 중복은 허용한다. 알 수 없는 필드, 잘못된 아이디·비밀번호, 필수 동의 누락은 400이다. 사용자·프로필·동의를 같은 트랜잭션에서 생성한다.
 
 신규 가입 아이디는 영문 소문자와 숫자만 허용하며 최대 150자다. 형식 오류와 중복은 각각 다른 문구를 `error.fields.login_id`로 전달한다. 기존 계정의 로그인 규칙은 그대로 적용한다.
 

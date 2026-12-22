@@ -1,4 +1,13 @@
-# DB 모델 설계 계약
+# DB 모델과 관계
+
+2026-12-22 개발 브랜치 기준. [DBML](ERD.dbml)은 네 앱의 업무 모델과 관련 Django 기본 테이블을 설명한다. 실제 스키마 변경은 앱별 모델과 마이그레이션을 기준으로 적용한다.
+
+| 앱 | 구현 모델과 관계 |
+|---|---|
+| accounts | 기본 User에 AccountProfile과 직접 입력한 MemberCompanyProfile을 연결한다. AccountProfile의 선택 DART 기업은 Company를 참조한다. SocialAccount는 제공자와 사용자 식별자의 조합을 고유하게 보존한다. SocialLoginAttempt는 일회성 로그인 요청과 동의 문서를, MemberConsent는 정책 버전·해시·문서·수락 및 철회 일시를 저장한다. |
+| companies | Company는 DART 기업 원장이다. 사용자 입력 회사와 공시 원장의 기업을 별도로 관리한다. |
+| industry_radar | 공시 보고서·블록·구조화 스냅샷·확장 사례·관찰·검색 청크, 연간 재무·운영 지표·매출 구조·외부 참고 근거를 저장한다. 게시글·댓글의 작성자와 기업 연결을 관리하며, 글·댓글 좋아요와 글 스크랩은 사용자별로 한 건이다. 글 상세 GET은 view_count를 증가시킨다. |
+| benchmark | 회원 프로필 분석과 추천 캐시, 외부 AI 사용 기록·응답 캐시, 본인이 저장한 비교 결과와 전략을 저장한다. |
 
 ## 게시글 스크랩과 저장 보고서
 
@@ -25,16 +34,11 @@ AIUsageEvent 상태는 running / succeeded / failed / uncertain이다. 실제 �
 원자 처리하고 네트워크 호출은 트랜잭션 밖에서 수행한다. 비정상 종료의 running은 자동 해제하지 않는다.
 실제 프로세스·usage를 확인하고 복구해야 중복 과금을 피할 수 있다.
 
-recommendation_cache와 response_cache/expires_at은 후속 추천/RAG용 필드이며 현재 기능에서
-사용하지 않는다. 대화 이력이나 새 공시 레코드를 만들지 않는다. 상세 필드는
-[DBML](ERD.dbml)과 backend/benchmark/models.py가 기준이다.
-아래의 ‘모델 미생성·추천 결과 테이블 없음’은 공시 초기 설계의 과거 상태다.
-
-상태: 2026-12-10 통합 범위 사용자 승인. 세부 미정은 OPENAPI_REVIEW에 보존. **모델/마이그레이션 미생성**. 기본 User와 auth/contenttypes 및 기존 vector 확장 마이그레이션은 유지한다. 앱 책임은 [ARCHITECTURE.md](ARCHITECTURE.md), 실행 순서는 [DATA_PIPELINE.md](DATA_PIPELINE.md)를 따른다.
+recommendation_cache는 회원 추천과 설명을, response_cache는 검증된 RAG 답변과 기업 비교 전략을 재사용한다. 전체 대화 이력은 저장하지 않는다. 상세 필드는 [DBML](ERD.dbml)과 [benchmark 모델](../backend/benchmark/models.py)을 참고한다.
 
 ## 1. 최소 모델 구성
 
-Django 기본 User + 도메인 9개 모델(기존 7개+커뮤니티 2개)이다. 별도 추천 결과·대화·근거 인용·모델 카탈로그 테이블은 만들지 않는다. 세션 인증을 위해 승인 후 django.contrib.sessions의 기본 테이블/미들웨어만 추가한다.
+아래 관계도는 공개 공시 분석의 핵심 관계를 보여 준다. 회원 설정·비교 보고서·커뮤니티의 전체 관계는 DBML에 있다.
 
 ```mermaid
 erDiagram
@@ -178,13 +182,13 @@ stage: planned/research/development/commercialized/production_supply/revenue_gen
 - 모델은 MVP에서 하나의 1536차원만 활성화한다. embedding_dimensions=1536, embedding_model=text-embedding-3-small 및 finite/nonzero 검사를 강제한다. 다른 모델·차원을 한 검색에서 섞지 않는다. 모델 교체는 새 processing_key/비활성 세트 생성 후 별도 마이그레이션 검토 대상이다.
 - report 그룹, SourceBlock의 report/order, observation의 case/report, chunk의 report/active를 B-tree 인덱스로 시작한다. 벡터는 작은 데이터에서 exact 검색. HNSW는 측정 후 결정한다.
 
-## 5. 의도적으로 만들지 않는 테이블
+## 5. 추천·보고서·대화 저장
 
-추천 결과는 승인 데이터에서 계산해 응답하며 캐시 JSON에 알고리즘/데이터 버전만 기록한다. 영구 추천/대화 이력은 MVP 제외다. 모델 설정·호출 usage·작업 manifest는 검증/운영 파일에 둔다. 기능 요구가 생기기 전 범용 Job/ModelRegistry/Evidence 테이블을 추가하지 않는다. 앱별 모델 추가 순서와 마이그레이션 소유자는 DEVELOPMENT_PLAN.md에 정의한다.
+회원 회사 기반 추천은 승인 데이터로 계산하고 분석 레코드의 추천 캐시에 기록한다. 별도로 저장한 DART 비교 보고서에는 비교 결과와 전략 스냅샷이 들어간다. AI 사용 기록은 AIUsageEvent에 저장하고, 채팅 화면의 대화 내용은 브라우저 메모리에서 유지한다.
 
 ## v2 커뮤니티·산업 분류
 
-기존 7개 도메인 모델+기본 User는 유지한다. 새 테이블은 industry_radar가 소유하며 코드/migration은 미구현이다. ERD.dbml이 편집 기준이고 최신 제공 시각 자료는 [outputs/ERD.png](../outputs/ERD.png)다. 이전 그림은 제거하고 Git 이력으로 확인한다. 전체 한글 필드 설명은 START_HERE.md에 접어서 제공한다.
+게시글과 댓글은 industry_radar가 소유하며, 좋아요·스크랩 관계와 조회 수는 [DBML](ERD.dbml)에 반영한다. [제출용 ERD 이미지](../outputs/ERD.png)는 초기 범위를 기록한다.
 
 | 모델/필드 | 타입·PK/FK·제약 | 관계·인덱스 |
 |---|---|---|
@@ -196,6 +200,7 @@ stage: planned/research/development/commercialized/production_supply/revenue_gen
 | InsightPost.company | nullable FK Company, PROTECT | Company 1:N Post, 한 글 한 기업 또는 미연결 |
 | InsightPost.title | Char(200), trim 후 1~200 | 빈 문자열 금지 |
 | InsightPost.body | Text, trim 후 1~10000 | API 본문 크기 제한도 적용 |
+| InsightPost.view_count | PositiveBigIntegerField, 기본값 0 | 활성 글의 상세 GET에서 증가 |
 | InsightPost.created_at/updated_at | aware datetime | 자동 생성/수정 시각 |
 | InsightPost.is_active | bool default true | DELETE는 비활성화, 댓글 API도 부모 비활성시 404 |
 | InsightComment.id | BigAutoField PK | Post 1:N Comment |
@@ -205,11 +210,8 @@ stage: planned/research/development/commercialized/production_supply/revenue_gen
 | InsightComment.created_at/updated_at | aware datetime | 자동 시각 |
 | InsightComment.is_active | bool default true | 비활성 댓글 목록/직접조회 제외 |
 
-Post는 (is_active,created_at,id), (company,is_active,created_at,id), Comment는 (post,is_active,created_at,id) B-tree를 시작안으로 둔다. 기존 FK 인덱스와 중복은 migration MR에서 검토한다. 정렬 Post=-created_at,-id, Comment=created_at,id. 관리자는 운영 명령으로 숨김 가능하며 일반 PATCH/DELETE에서 타인 작성자 권한을 자동 우회하지 않는다. User 삭제 대신 비활성화를 우선한다. 좋아요/관심기업/추천저장은 선택 기능 때 별도 모델 검토한다.
+Post는 (is_active, created_at, id) 및 (company, is_active, created_at, id), Comment는 (post, is_active, created_at, id) 인덱스를 사용한다. 게시글과 댓글 목록은 생성 시각과 ID 내림차순으로 정렬한다. PATCH와 DELETE는 작성자 권한을 검사한다. 좋아요·스크랩은 콘텐츠와 사용자 쌍에 고유 제약을 둔다.
 
 산업 주 분류 코드는 automotive_transport, electrical_electronics, semiconductor, machinery_equipment, chemical_materials, metal_steel, battery_energy, robotics_automation, bio_medical, food_consumer, textile_fashion, it_software다. 기존 검증 비상장 기업은 보존하되 최종 상장기업 120개 집계에서 제외한다.
 
-부분 날짜는 Python에서 구간 시작/끝·unknown fallback·id를 사용해 결정적으로 정렬하는 안을 유지하고 JSONB 전체 B-tree를 시간 인덱스로 보지 않는다. filed_at_precision 저장 필드는 v2에서 추가하되 기존 데이터가 있으면 출처로 backfill하고 불명은 unknown이다. 모델/마이그레이션 실제 적용은 별도다. 기존 길이·review_status·reviewed_by 삭제 정책 등 미정은 OPENAPI_REVIEW에 남아 있다.
-# 회원 확장 변경 안내 (2026-12-11)
-
-기존 User/FK를 유지하며 accounts에 AccountProfile(닉네임), MemberCompanyProfile(회사명·사업 소개·산업·관심 키워드), SocialAccount(검증한 Google 식별자)를 추가했다. 상세 필드·제약은 accounts/models.py와 accounts/0001_initial.py가 현재 구현 기준이다. [회원 설정 안내](ACCOUNT_SETUP.md)를 참고한다. 아래 기존 ERD와 제출 이미지의 9개 업무 모델 설명은 회원 확장 이전 범위다. JWT token_blacklist와 sessions의 프레임워크 테이블도 추가되며 수동 생성하지 않는다.
+공시 접수일의 정밀도는 filed_at_precision에 저장한다. 사업 사건의 부분 날짜는 원문 정밀도를 보존하고, 비교나 정렬이 필요할 때 구간으로 해석한다.
