@@ -107,7 +107,7 @@ Vercel 프로젝트 설정:
 | Node.js | 프로젝트 `.nvmrc`와 호환되는 24.x |
 | 앱 비밀 환경변수 | 없음. DB/GMS/소셜 시크릿은 EC2에만 설정 |
 
-GitLab은 SSAFY 자체 호스트 `lab.ssafy.com`이다. Vercel의 일반 Git 연동에서 바로 보인다고 가정하지 않는다. Vercel 공식 안내의 Self-Managed GitLab 경로는 GitLab CI/CD에서 CLI로 build/prebuilt 배포하는 방식이다. 초기에는 본인 PC의 Vercel CLI로 인증 후 프리뷰 배포하는 방법도 선택할 수 있다. CLI 설치/로그인·프로젝트 연결·공개 배포는 아직 실행하지 않았다. 원격 설정 변경이나 GitHub 미러 생성도 하지 않았다.
+GitLab은 SSAFY 자체 호스트 `lab.ssafy.com`이다. Vercel의 일반 Git 연동에서 바로 보인다고 가정하지 않는다. Vercel 공식 안내의 Self-Managed GitLab 경로는 GitLab CI/CD에서 CLI로 build/prebuilt 배포하는 방식이다. 본인 PC의 Vercel CLI에서 프리뷰를 배포할 수도 있다. 고정 프런트 주소와 실제 HTTPS 연결 검증은 [확인 기록](#이번에-확인한-범위)에 있다.
 
 고정 프론트 호스트를 정한 뒤 EC2의 `DJANGO_FRONTEND_HOST`와 일치시킨다. 임의 프리뷰 주소 전체를 `*.vercel.app`으로 허용하지 않는다. 다른 프리뷰 주소에서는 인증이 제한될 수 있다.
 
