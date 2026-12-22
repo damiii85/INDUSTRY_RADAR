@@ -28,7 +28,7 @@ deploy_aws:
   timeout: 30m
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
-      when: manual
+      when: on_success
       allow_failure: false
   script:
   - bash scripts/deploy_aws.sh
