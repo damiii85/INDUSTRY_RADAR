@@ -148,7 +148,7 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
       <button class="clear-chat" type="button" :disabled="running || !messages.length" @click="resetConversation">새 대화</button>
     </header>
     <fieldset class="chat-years" :disabled="running"><legend>공시 사업연도 · 최대 3개</legend>
-      <label v-for="year in years" :key="year"><input v-model="selectedYears" type="checkbox" :value="year" /> {{ year }}년</label>
+      <label v-for="year in years" :key="year" :class="{ selected: selectedYears.includes(year) }"><input v-model="selectedYears" type="checkbox" :value="year" /> {{ year }}년</label>
     </fieldset>
     <p class="chat-note">기준일 {{ asOf }} · {{ companyMode ? '선택 기업의 수집된 공시 본문과 검증된 재무 수치에서 검색합니다. 미수집 자료와 검증되지 않은 표는 제외합니다.' : '선택한 사례의 승인 발췌에서 검색합니다.' }}</p>
     <div ref="transcript" class="transcript" role="log" aria-label="공시 근거 대화" aria-live="polite" :aria-busy="running">
@@ -158,7 +158,7 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
         <div class="example-questions"><button v-for="example in examples" :key="example" type="button" @click="draft = example">{{ example }}</button></div>
       </div>
       <article v-for="message in messages" :key="message.id" class="chat-message" :class="message.role">
-        <span class="message-speaker">{{ message.role === 'user' ? '나' : 'INDUSTRY RADAR' }}</span>
+        <span class="message-speaker"><span v-if="message.role !== 'user'" class="speaker-icon" aria-hidden="true">IR</span>{{ message.role === 'user' ? '나' : 'INDUSTRY RADAR' }}</span>
         <div class="message-bubble">
           <p v-if="message.role === 'user'">{{ message.text }}</p>
           <p v-else-if="message.error" role="alert" class="chat-error">{{ message.error }}</p>
@@ -192,8 +192,8 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
     <template v-if="auth.user">
       <div class="composer">
         <label class="sr-only" :for="`chat-input-${candidate.case_id}`">공시에 질문하기</label>
-        <textarea :id="`chat-input-${candidate.case_id}`" v-model="draft" :disabled="running" rows="3" maxlength="500" placeholder="질문을 입력하세요. 예: 실제 양산은 언제 시작했나요?" @keydown="composerKey"></textarea>
-        <div class="composer-actions"><span>Enter 전송 · Shift+Enter 줄바꿈</span><button type="button" class="send-chat" :disabled="!canSend" @click="send">{{ running ? '답변 중…' : '질문 보내기' }} <span aria-hidden="true">↑</span></button></div>
+        <textarea :id="`chat-input-${candidate.case_id}`" v-model="draft" :disabled="running" rows="2" maxlength="500" placeholder="공시에 대해 질문해 보세요" @keydown="composerKey"></textarea>
+        <div class="composer-actions"><span>Enter 전송 · Shift+Enter 줄바꿈 <span class="draft-count">{{ draft.length }}/500</span></span><button type="button" class="send-chat" :disabled="!canSend" @click="send">{{ running ? '답변 중…' : '질문 보내기' }} <span aria-hidden="true">↑</span></button></div>
       </div>
       <label class="chat-consent"><input v-model="consent" type="checkbox" :disabled="running" /> 질문·최근 질문 최대 3개와 검색된 공개 공시 발췌를 외부 AI에 전송하는 데 동의합니다. 회원 회사 소개와 이전 AI 답변은 보내지 않습니다.</label>
       <p class="chat-note">대화는 현재 화면에서만 유지됩니다. 범위를 바꾸거나 새로고침하면 초기화됩니다. 이전 질문은 맥락 참고용이며 답변 근거는 매번 공시에서 찾습니다.</p>
@@ -208,20 +208,30 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
 
 <style scoped>
 .evidence-chat { min-width: 0; color: #142846; }
-.chat-context { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; }
+.chat-context { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 0; }
 .chat-context strong { display: block; line-height: 1.7; font-size: 15px; }
 .context-label { display: block; color: #5a7090; font-size: 12px; margin-bottom: 4px; }
-.chat-years { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px; border: 1px solid #dce5ef; border-radius: 8px; font-size: 14px; }
+.chat-years { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px 0; border: 0; font-size: 13px; }
+.chat-years legend { padding: 0; margin-bottom: 4px; color: #52647b; font-size: 12px; font-weight: 600; }
+.chat-years label { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #dce5ef; border-radius: 9px; background: white; color: #60738b; cursor: pointer; }
+.chat-years label.selected { border-color: #93b0d3; background: #edf4fd; color: #173e6b; font-weight: 600; }
+.chat-years input { margin: 0; accent-color: #244f82; }
+.chat-years label:focus-within { outline: 2px solid #759dcc; outline-offset: 2px; }
 .chat-note { font-size: 12px; line-height: 1.8; color: #5a7090; overflow-wrap: anywhere; }
-.transcript { min-height: 260px; max-height: 540px; overflow-y: auto; padding: 20px; border: 1px solid #e0e7f0; border-radius: 12px; background: #f5f8fc; overscroll-behavior: contain; }
+.transcript { min-height: 300px; max-height: 560px; overflow-y: auto; padding: 24px; border: 1px solid #e5ebf3; border-radius: 16px; background: #f7f9fc; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c4d1e1 transparent; }
 .chat-welcome { padding: 16px 0; text-align: center; }.chat-welcome h4 { margin: 12px 0 8px; font-size: 20px; }.chat-welcome p { font-size: 14px; line-height: 1.8; color: #52647b; }
 .assistant-avatar { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 12px; background: #163a68; color: white; font-weight: 700; }
 .example-questions { display: grid; gap: 8px; margin-top: 20px; }.example-questions button { text-align: left; line-height: 1.6; border: 1px solid #d8e2ef; background: white; color: #2b4c74; }
-.chat-message { margin: 18px 0; max-width: 92%; }.chat-message.user { margin-left: auto; }.message-speaker { display: block; margin: 0 4px 6px; font-size: 11px; font-weight: 700; color: #60738b; }.user .message-speaker { text-align: right; }
-.message-bubble { padding: 16px; border-radius: 12px; border: 1px solid #dfe7f1; background: white; }.user .message-bubble { background: #e7effa; border-color: #d1dff0; }
+.chat-message { margin: 24px 0; max-width: min(88%, 760px); }.chat-message.user { width: fit-content; max-width: min(80%, 640px); margin-left: auto; }.message-speaker { display: flex; align-items: center; gap: 7px; margin: 0 2px 9px; font-size: 11px; font-weight: 700; color: #60738b; }.user .message-speaker { justify-content: flex-end; }
+.speaker-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: #173e6b; color: white; font-size: 10px; }
+.message-bubble { padding: 18px 20px; border-radius: 4px 16px 16px; border: 1px solid #e0e7f0; background: white; box-shadow: 0 2px 5px rgb(24 53 88 / 3%); font-size: 14px; }.user .message-bubble { background: #193f6d; color: white; border-color: #193f6d; border-radius: 16px 4px 16px 16px; }
 .message-bubble p { margin: 0; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }.answer-label { font-size: 11px; color: #526f91; }.chat-claim { margin-top: 10px; }.message-bubble .message-meta { margin-top: 12px; color: #718299; font-size: 11px; }
 .chat-source { margin-top: 10px; border: 1px solid #e0e7f0; border-radius: 6px; padding: 9px 12px; background: #f9fbfe; font-size: 13px; }.chat-source summary { cursor: pointer; }.chat-source blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid #c4d4e9; line-height: 1.9; overflow-wrap: anywhere; }.chat-source a { color: #245a95; }
-.composer { margin-top: 14px; border: 1px solid #b7c9df; border-radius: 12px; background: white; padding: 12px; }.composer textarea { box-sizing: border-box; width: 100%; min-width: 0; border: 0; resize: vertical; padding: 4px; font: inherit; line-height: 1.8; color: inherit; }.composer textarea:focus { outline: 2px solid #d6e5f7; outline-offset: 2px; }
+.composer { margin-top: 16px; border: 1px solid #c8d6e7; border-radius: 14px; background: white; padding: 14px 16px; box-shadow: 0 4px 16px rgb(24 53 88 / 4%); }.composer:focus-within { border-color: #759dcc; box-shadow: 0 0 0 3px #edf3fc; }.composer textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 66px; max-height: 220px; border: 0; resize: vertical; padding: 4px 0; font: inherit; font-size: 14px; line-height: 1.8; color: inherit; background: transparent; }.composer textarea:focus { outline: none; }
+.draft-count { margin-left: 10px; font-variant-numeric: tabular-nums; }
+.send-chat span { display: inline-flex; justify-content: center; align-items: center; margin-left: 6px; font-size: 18px; }
+.send-chat:hover:enabled { background: #244f84; }
+.evidence-chat button:focus-visible { outline: 2px solid #759dcc; outline-offset: 3px; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }.composer-actions > span { font-size: 11px; color: #6a7f99; }.send-chat { background: #123761; color: white; border: 0; }.clear-chat { background: white; color: #3f5877; border: 1px solid #d3dfec; white-space: nowrap; }
 button { min-height: 40px; padding: 9px 13px; border-radius: 7px; font: inherit; cursor: pointer; }button:disabled { opacity: .45; cursor: not-allowed; }.chat-consent { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.9; color: #52647b; margin-top: 14px; }.chat-consent input { margin-top: 5px; }.thinking { padding: 12px; font-size: 13px; color: #52647b; }.chat-error { color: #93453e; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
@@ -229,5 +239,5 @@ button { min-height: 40px; padding: 9px 13px; border-radius: 7px; font: inherit;
 .chat-source.answer-sources { margin-top: 18px; padding: 12px; background: #f7f9fc; }.answer-sources > summary { line-height: 1.8; color: #385a80; font-size: 12px; }.source-count { white-space: nowrap; color: #73849b; margin-left: 4px; }.message-bubble .source-guide { margin: 12px 0; color: #657a93; font-size: 12px; line-height: 1.8; }
 .source-card { padding: 13px 0; border-top: 1px solid #e0e7f0; }.source-title { font-size: 12px; font-weight: 700; color: #3e5d81; }.message-bubble .source-section { margin-top: 4px; font-size: 11px; color: #708198; }.source-card mark { background: #fff0b8; color: #2b405b; padding: 1px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }.chat-source .source-card blockquote { margin: 12px 0; padding-left: 10px; color: #5d7089; font-size: 13px; }
 .followup-prompts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }.followup-prompts button { min-height: 34px; padding: 6px 10px; background: white; border: 1px solid #dbe4ef; color: #4c6d92; font-size: 11px; }
-@media (max-width: 480px) { .transcript { padding: 12px; max-height: 460px; }.chat-message { max-width: 100%; }.message-bubble { padding: 12px; }.chat-welcome h4 { font-size: 18px; }.composer-actions > span { max-width: 120px; line-height: 1.7; } }
+@media (max-width: 480px) { .transcript { padding: 14px; max-height: 460px; }.chat-message { max-width: 100%; }.chat-message.user { max-width: 90%; }.message-bubble { padding: 14px; }.chat-welcome h4 { font-size: 18px; }.composer { padding: 12px; }.composer-actions > span { max-width: 140px; line-height: 1.7; }.draft-count { display: block; margin-left: 0; }.chat-context strong { font-size: 14px; } }
 </style>

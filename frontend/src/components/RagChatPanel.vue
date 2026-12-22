@@ -57,7 +57,7 @@ onBeforeUnmount(() => { ++generation })
         </select></label>
         <label>공시 자료 기준일<input v-model="asOf" type="date" :max="today" /></label>
       </div>
-      <div v-if="company && selected" class="source-controls"><label>공시 자료 기준일<input v-model="asOf" type="date" :max="today" /></label></div>
+      <div v-if="company && selected" class="source-controls company-source-controls"><label>공시 자료 기준일<input v-model="asOf" type="date" :max="today" /></label><p>선택한 날짜까지 공개된 자료를 기준으로 답변합니다.</p></div>
       <EvidenceChat v-if="selected && asOf" :key="selected.case_id || selected.company_id" :candidate="selected" :as-of="asOf" :data-version="JSON.stringify(selected)" :company-mode="Boolean(companyId)" />
       <div v-else class="empty-chat"><span aria-hidden="true">IR</span><h3>{{ cases.length ? '검색할 공시 자료를 선택해 주세요' : '이 기업의 수집된 공시가 아직 없습니다' }}</h3>
         <p>{{ cases.length ? '사례를 고르면 해당 사례의 근거에 질문할 수 있습니다.' : '사업보고서 또는 감사보고서를 수집하면 기업 공시 채팅을 사용할 수 있습니다.' }}</p>
@@ -71,5 +71,7 @@ onBeforeUnmount(() => { ++generation })
 .rag-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }.rag-eyebrow { font-size: 12px; font-weight: 700; color: #3e6795; }h2 { margin: 8px 0; font-size: clamp(20px,3vw,26px); line-height: 1.5; }.rag-header p { margin: 10px 0 20px; color: #52647b; line-height: 1.8; font-size: 14px; }
 .source-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; margin: 8px 0 16px; }.source-controls label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; }select,input { box-sizing: border-box; min-height: 44px; min-width: 0; max-width: 100%; width: 100%; border: 1px solid #c9d6e7; border-radius: 7px; padding: 10px; background: white; color: #243d5c; font: inherit; }
 .scope-notice { font-size: 13px; color: #6d5a36; padding: 12px; background: #fff9ed; border-radius: 6px; line-height: 1.8; }.empty-chat { padding: 48px 24px; text-align: center; background: #f5f8fc; border: 1px solid #e0e7f0; border-radius: 12px; }.empty-chat > span { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: #153d6c; color: white; font-weight: 700; }.empty-chat h3 { font-size: 18px; }.empty-chat p { font-size: 14px; line-height: 1.9; color: #60738b; max-width: 520px; margin-inline: auto; }
-@media(max-width:600px) { .source-controls { grid-template-columns: minmax(0,1fr); }.rag-header { flex-wrap: wrap; } }
+.company-source-controls { grid-template-columns: 200px minmax(0, 1fr); align-items: end; padding: 16px 18px; background: #f7f9fc; border: 1px solid #e4ebf3; border-radius: 12px; }
+.company-source-controls p { margin: 0 0 10px; color: #64758a; font-size: 12px; line-height: 1.7; }
+@media(max-width:600px) { .source-controls { grid-template-columns: minmax(0,1fr); }.rag-header { flex-wrap: wrap; }.company-source-controls p { margin: 0; } }
 </style>

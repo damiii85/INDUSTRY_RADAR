@@ -292,14 +292,17 @@ document.title = '마이페이지 | Industry Radar'
             :profile-loading="loading" :profile-saving="saving" />
       </section>
     </div>
-    <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
+    <dialog ref="nicknameDialog" class="nickname-dialog" aria-labelledby="nickname-confirm-title">
+      <span class="dialog-icon" aria-hidden="true">Aa</span>
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>
       <p>‘{{ nickname }}’으로 변경하면 다시 바꿀 수 없습니다.</p>
       <div class="dialog-actions"><button class="secondary-button" @click="nicknameDialog.close()">취소</button><button @click="applyNickname">변경하기</button></div>
     </dialog>
-    <dialog ref="completedDialog" aria-labelledby="nickname-completed-title">
+    <dialog ref="completedDialog" class="nickname-dialog completed-dialog" aria-labelledby="nickname-completed-title">
+      <span class="dialog-icon success-icon" aria-hidden="true">✓</span>
       <h2 id="nickname-completed-title">닉네임이 변경되었습니다.</h2>
-      <button @click="completedDialog.close()">확인</button>
+      <p>이제 새로운 닉네임으로 활동할 수 있어요.</p>
+      <div class="dialog-actions"><button autofocus @click="completedDialog.close()">확인</button></div>
     </dialog>
   </div>
 </template>
@@ -308,7 +311,14 @@ document.title = '마이페이지 | Industry Radar'
 dialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: none; border: 1px solid #e1e8f1; border-radius: 16px; padding: 28px; color: #142846; }
 dialog::backdrop { background: rgb(11 31 70 / 45%); }
 dialog p { color: #60718a; line-height: 1.8; overflow-wrap: anywhere; }
-dialog > button { margin-top: 16px; }
+.nickname-dialog { padding: 32px; box-shadow: 0 24px 80px rgb(14 35 65 / 20%); }
+.nickname-dialog h2 { margin: 18px 0 10px; font-size: 21px; line-height: 1.5; letter-spacing: -.03em; word-break: keep-all; }
+.nickname-dialog p { margin: 0; font-size: 14px; }
+.dialog-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 16px; background: #eef4fc; color: #244e80; font-size: 20px; font-weight: 700; }
+.success-icon { background: #e9f6f0; color: #237457; font-size: 26px; }
+.completed-dialog { text-align: center; }
+.completed-dialog .dialog-actions button { width: 100%; }
+@media (max-width: 480px) { .nickname-dialog { padding: 26px 22px; }.nickname-dialog h2 { font-size: 19px; }.nickname-dialog .dialog-actions { gap: 8px; }.nickname-dialog .dialog-actions button { flex: 1; } }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 form { display: grid; gap: 14px; margin-top: 24px; }
 label { display: grid; gap: 10px; min-width: 0; font-size: 14px; font-weight: 600; color: #293e5a; }
