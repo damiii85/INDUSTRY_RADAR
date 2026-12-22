@@ -30,6 +30,9 @@ const chat = ref(null)
 const ragTarget = ref('company')
 const strategy = ref(null)
 const strategyError = ref('')
+const strategyErrorCode = ref('')
+const strategyAttempt = ref(null)
+const retryAcknowledged = ref(false)
 const strategyRunning = ref(false)
 const consent = ref(false)
 const comparisonHeading = ref(null)
@@ -229,13 +232,18 @@ function scopeName(metrics) {
   return metrics.scope === 'CFS' ? '연결 기준' : '별도 기준'
 }
 
-async function recommend() {
+async function recommend(retryEventId = null) {
   const comparison = result.value
   if (!canRunStrategy.value || !auth.user || !consent.value || strategyRunning.value) return
+  if (retryEventId && (!retryAcknowledged.value || !strategyAttempt.value?.retry_allowed
+      || strategyAttempt.value.event_id !== retryEventId)) return
   const current = new AbortController()
   strategyController = current
   strategyRunning.value = true
   strategyError.value = ''
+  strategyErrorCode.value = ''
+  strategyAttempt.value = null
+  retryAcknowledged.value = false
   strategy.value = null
   display.start()
   try {
@@ -246,6 +254,7 @@ async function recommend() {
     }
     if (comparison.fiscal_year) payload.year = comparison.fiscal_year
     if (comparison.scope) payload.scope = comparison.scope
+    if (retryEventId) payload.retry_event_id = retryEventId
     const response = await authenticatedRequest('/api/benchmark/strategy/', {
       method: 'POST', body: payload, signal: current.signal,
     })
@@ -255,7 +264,11 @@ async function recommend() {
       strategy.value = response
     }
   } catch (failure) {
-    if (!current.signal.aborted) strategyError.value = failure.message
+    if (!current.signal.aborted) {
+      strategyError.value = failure.message
+      strategyErrorCode.value = failure.code
+      strategyAttempt.value = failure.attempt
+    }
   } finally {
     if (strategyController === current) {
       display.cancel()
@@ -431,7 +444,13 @@ async function ask(change) {
           <p v-if="!canRunStrategy" class="notice">두 기업의 동일 연도 공시를 준비하면 분석을 실행할 수 있어요.</p>
           <div v-if="strategyError" class="strategy-error">
             <p role="alert">{{ strategyError }}</p>
-            <button v-if="canRunStrategy && consent" type="button" :disabled="strategyRunning" @click="recommend">AI 전략 추천 다시 시도</button>
+            <details v-if="strategyErrorCode"><summary>오류 상세 확인</summary><p>오류 코드: {{ strategyAttempt?.last_error_code || strategyErrorCode }}</p><p v-if="strategyAttempt">실행 상태: {{ strategyAttempt.status }}</p></details>
+            <template v-if="strategyAttempt?.retry_allowed">
+              <label class="consent-line"><input v-model="retryAcknowledged" type="checkbox" /> 오류 원인을 확인했으며, 재실행하면 AI 호출 횟수와 비용이 추가될 수 있음을 확인했습니다.</label>
+              <button type="button" :disabled="strategyRunning || !retryAcknowledged" @click="recommend(strategyAttempt.event_id)">AI 전략 분석 재실행</button>
+            </template>
+            <p v-else-if="strategyAttempt" class="notice">진행 중이거나 완료 여부가 불확실한 요청은 중복 실행하지 않습니다. 운영자가 실행 기록을 확인해야 합니다.</p>
+            <button v-else-if="canRunStrategy && consent" type="button" :disabled="strategyRunning" @click="compare()">비교 자료를 새로 확인하고 분석</button>
           </div>
           <div v-if="strategy" class="strategy-results">
             <p class="analysis-scope">{{ result.company.name }} · 비교 기업 {{ result.peer.name }} · {{ strategy.fiscal_year }}년 공시 기준</p>

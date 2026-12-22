@@ -19,6 +19,7 @@ export async function apiRequest(path, { method = 'GET', body, token, csrf, sign
     error.status = response.status
     error.code = data?.error?.code || ''
     error.fields = data?.error?.fields || {}
+    error.attempt = data?.attempt || null
     throw error
   }
   return data
