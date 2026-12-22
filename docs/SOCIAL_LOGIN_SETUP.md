@@ -84,7 +84,7 @@ http://localhost:5173/api/accounts/kakao/callback/
 | 메서드 | 경로 | 입력 / 결과 |
 |---|---|---|
 | GET | `/api/accounts/social/providers/` | `{providers:{google:boolean,kakao:boolean}}`, 공개, 비밀값 없음 |
-| POST | `/api/accounts/social/{provider}/start/` | CSRF 필수, `{next?:"/companies"}` → `{authorization_url}`, state 쿠키 |
+| POST | `/api/accounts/social/{provider}/start/` | CSRF 필수. 기존 회원은 `login_only: true`, 신규 가입은 [정책 동의 필드](PRIVACY_CONSENT.md#api)와 선택 `next`를 보냄. 인증 URL과 상태 쿠키를 반환 |
 | GET | `/api/accounts/{provider}/callback/` | 제공자 code/state → 검증 후 Refresh 쿠키 및 내부 경로 302 |
 
 `provider`는 google/kakao만 지원한다. `next`는 구현된 companies/mypage/insights 내부 화면만 허용한다. callback 실패는 `/login?social_error=failed`, 사용자 취소는 `social_error=cancelled`로 이동한다. 제공자 원문 오류·토큰을 노출하지 않는다. 모든 응답은 no-store다. 시작/콜백은 기존 인증 IP 제한을 공유한다.

@@ -474,15 +474,14 @@ async function ask(change) {
           <DartComparisonEvidence :company="result.peer" :read-only="!!savedReportId" @ask="ask" />
         </div>
       </section>
-      <section v-if="!embedded" class="result-card">
-        <label for="rag-company-target">공시에서 질문할 기업</label>
-        <select id="rag-company-target" v-model="ragTarget">
-          <option value="company">우리 기업 · {{ result.company.name }}</option>
-          <option value="peer">비교 기업 · {{ result.peer.name }}</option>
-        </select>
-        <p class="notice">선택한 한 기업의 자료에서 검색합니다. 두 기업의 종합 비교는 위 AI 전략 분석에서 확인하세요.</p>
-        <RagChatPanel :company-id="result[ragTarget].id" />
-      </section>
+      <RagChatPanel v-if="!embedded" :company-id="result[ragTarget].id">
+        <template #scope-control>
+          <select v-model="ragTarget" class="chat-scope-select" aria-label="공시에서 질문할 기업">
+            <option value="company">{{ result.company.name }}</option>
+            <option value="peer">{{ result.peer.name }}</option>
+          </select>
+        </template>
+      </RagChatPanel>
       <section v-if="chat" class="result-card" aria-labelledby="comparison-chat-title">
         <h2 id="comparison-chat-title" ref="chatHeading" tabindex="-1">{{ chat.title }} 공시 질의</h2>
         <EvidenceChat v-if="auth.user" :candidate="chat" :as-of="result.as_of" :data-version="String(chat.observation_id)" />

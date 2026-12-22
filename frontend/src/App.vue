@@ -60,6 +60,19 @@ body {
   margin: 0;
 }
 
+dialog {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
 @media (max-width: 560px) {
   :root { --header-height: 88px; }
 }

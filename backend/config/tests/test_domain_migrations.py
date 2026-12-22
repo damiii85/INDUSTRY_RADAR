@@ -24,24 +24,31 @@ class DomainMigrationTests(unittest.TestCase):
         loader = MigrationLoader(None)
         self.assertFalse(loader.detect_conflicts())
         state_apps = loader.project_state().apps
-        count = 0
+        app_labels = {"accounts", "benchmark", "companies", "industry_radar"}
+        table_prefixes = tuple(f"{label}_" for label in app_labels)
+        models = {
+            model._meta.db_table: model
+            for model in apps.get_models()
+            if model._meta.app_label in app_labels
+        }
+        documented = set()
         for table, block in re.findall(
             r"^Table (\w+) \{\n(.*?)^\}", dbml, re.M | re.S
         ):
-            if not table.startswith(("companies_", "industry_radar_")):
+            if not table.startswith(table_prefixes):
                 continue
-            app = "companies" if table.startswith("companies_") else "industry_radar"
-            name = table.removeprefix(app + "_")
-            expected = set(re.findall(r'^  "?(\w+)"? [\w()]+ \[', block, re.M))
-            for registry in (apps, state_apps):
-                model = registry.get_model(app, name)
-                self.assertEqual(
-                    {field.column for field in model._meta.local_fields},
-                    expected,
-                    table,
-                )
-            count += 1
-        self.assertEqual(count, 9)
+            documented.add(table)
+            self.assertIn(table, models)
+            model = models[table]
+            migrated = state_apps.get_model(model._meta.app_label, model._meta.model_name)
+            expected = set(re.findall(r'^  "?(\w+)"? [\w(),]+ \[', block, re.M))
+            for version in (model, migrated):
+                with self.subTest(table=table, model=version):
+                    self.assertEqual(
+                        {field.column for field in version._meta.local_fields},
+                        expected,
+                    )
+        self.assertEqual(documented, set(models))
 
     def test_vector_extension_precedes_domain_tables(self):
         loader = MigrationLoader(None)

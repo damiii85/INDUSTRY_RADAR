@@ -1,20 +1,10 @@
 # DB/API 확정 전 남은 결정
 
-## 2026-12-14 회원 기준 기능 설계의 후속 반영
+2026-12-22 개발 브랜치의 HTTP 경로는 [OpenAPI](openapi.yaml)와 [API 계약](API.md)을 참고한다. 회원 JWT, 소셜 로그인·동의, 기업 공시와 사례 채팅, 전략·저장 보고서, 커뮤니티 반응을 포함한다.
 
-회원 회사 정보 기반 5단계 기능 설계는 [AI.md](AI.md), HTTP 초안은
-[API.md](API.md#회원-회사-정보-기반-ai-api-설계)에 기록했다. 실행 가능한 OpenAPI는
-회원 분석 GET/POST와 JWT는 반영했다. 추천/RAG 신규 경로와 아래 후속 작업은 별도 구현 대상이다.
+## 초기 설계 검토 기록 (2026-12-11~14)
 
-| 항목 | 설계 방향 | 미완료 작업 |
-|---|---|---|
-| 입력 출처 | 공시 기업과 회원 자기소개 경로 분리, me/analysis 구현 | me/recommendations 요청/응답 Schema·구현 |
-| 인증·접근 | JWT, 맞춤 AI/RAG는 회사 입력 회원 | 기존 sessionAuth 및 회사 미입력 예외를 실제 코드와 동기화 |
-| 데이터 저장 | benchmark.MemberAnalysis/AIUsageEvent·ERD/DBML·migration·권한 테스트 완료 | 실운영 보존 정책과 비정상 실행 복구 절차 |
-| 비용 | 회사 분석의 명시 실행·캐시·KST 기본 2회 한도·동시 예약 구현 | 추천/RAG 한도, 장기 usage 실측·비정상 종료 복구 |
-| RAG 재전송 | 본인 request_key+본문 해시, 임시 결과 재사용 | OpenAPI 필드·TTL 정리·만료 및 충돌 테스트 |
-
-설계 문서 추가는 이 기능의 구현·기존 endpoint 변경 완료를 뜻하지 않는다.
+아래 내용은 당시 필드와 구현 순서를 합의하기 위해 남긴 검토 기록이다.
 
 > 2026-12-11 인증은 JWT로 변경 승인됐다. 닉네임·회사 프로필·구글 최초 설정은 [ACCOUNT_ONBOARDING.md](ACCOUNT_ONBOARDING.md)를 따른다. 아래 세션 방향 항목은 이전 상태다. 추가 모델/마이그레이션, settings, OpenAPI와 응답 계약을 함께 갱신한 후 구현을 검증해야 한다.
 
