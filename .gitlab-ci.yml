@@ -1,0 +1,19 @@
+
+stages:
+  - verify
+
+verify_runner:
+  stage: verify
+  tags:
+    - deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feature/ci-cd"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
+  script:
+    - echo "GitLab Runner connected"
+    - whoami
+    - docker --version
+    - docker compose version
+    - docker ps
+    - ls -la /home/ubuntu/industry-radar
+    - echo "Runner verification completed"
