@@ -453,7 +453,7 @@ function toggleScrap() {
       <h2 id="delete-title">{{ deleteTarget?.label }}을 삭제하시겠어요?</h2>
       <p id="delete-description">삭제한 내용은 되돌릴 수 없어요.</p>
       <p v-if="error" class="notice" role="alert">{{ error }}</p>
-      <div class="delete-dialog-actions">
+      <div class="dialog-actions">
         <button type="button" autofocus :disabled="busy" @click="deleteDialog.close()">취소</button>
         <button class="confirm-delete" type="button" :disabled="busy" @click="confirmDelete">{{ busy ? '삭제 중…' : '삭제' }}</button>
       </div>
@@ -601,9 +601,8 @@ input, select, textarea, .primary { box-sizing: border-box; min-height: 44px; pa
 .delete-dialog { box-sizing: border-box; width: min(420px, calc(100% - 32px)); margin: auto; padding: 24px; border: 1px solid #d5e1ef; border-radius: 16px; background: #fff; color: #101c35; box-shadow: 0 20px 60px #0b1f4633; }
 .delete-dialog::backdrop { background: #0b1f4680; }
 .delete-dialog p { color: #52647b; }
-.delete-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-.delete-dialog-actions button { min-height: 42px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #173555; font: inherit; font-weight: 600; cursor: pointer; }
-.delete-dialog-actions .confirm-delete { border-color: #153b70; background: #153b70; color: #fff; }
+.dialog-actions button { min-height: 42px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #173555; font: inherit; font-weight: 600; cursor: pointer; }
+.dialog-actions .confirm-delete { border-color: #153b70; background: #153b70; color: #fff; }
 .post-thread { box-sizing: border-box; padding: clamp(16px, 3vw, 28px); border: 1px solid #dce5f1; border-radius: 14px; background: #fff; }
 .comments { margin-top: 6px; padding-top: 18px; border-top: 1px solid #dce5f1; }
 .comments h2 { margin: 0 0 14px; font-size: 17px; }

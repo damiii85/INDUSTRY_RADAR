@@ -295,21 +295,24 @@ document.title = '마이페이지 | Industry Radar'
     <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>
       <p>‘{{ nickname }}’으로 변경하면 다시 바꿀 수 없습니다.</p>
-      <div class="dialog-actions"><button class="secondary-button" @click="nicknameDialog.close()">취소</button><button @click="applyNickname">변경하기</button></div>
+      <div class="dialog-actions">
+        <button type="button" class="secondary-button" @click="nicknameDialog.close()">취소</button>
+        <button type="button" @click="applyNickname">변경하기</button>
+      </div>
     </dialog>
     <dialog ref="completedDialog" aria-labelledby="nickname-completed-title">
       <h2 id="nickname-completed-title">닉네임이 변경되었습니다.</h2>
-      <button @click="completedDialog.close()">확인</button>
+      <div class="dialog-actions">
+        <button type="button" @click="completedDialog.close()">확인</button>
+      </div>
     </dialog>
   </div>
 </template>
 
 <style scoped>
-dialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: none; border: 1px solid #e1e8f1; border-radius: 16px; padding: 28px; color: #142846; }
+dialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: none; border: 1px solid #e1e8f1; border-radius: 16px; padding: clamp(18px, 4vw, 28px); color: #142846; }
 dialog::backdrop { background: rgb(11 31 70 / 45%); }
 dialog p { color: #60718a; line-height: 1.8; overflow-wrap: anywhere; }
-dialog > button { margin-top: 16px; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 form { display: grid; gap: 14px; margin-top: 24px; }
 label { display: grid; gap: 10px; min-width: 0; font-size: 14px; font-weight: 600; color: #293e5a; }
 input, select, textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 12px 14px; border: 1px solid #cedaea; border-radius: 8px; background: #fbfcfe; color: #142846; font: inherit; font-weight: 400; transition: border-color 150ms ease, background-color 150ms ease; }
