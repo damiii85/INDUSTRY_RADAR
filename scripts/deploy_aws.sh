@@ -90,6 +90,11 @@ compose config --quiet
 echo "[4/8] Building new Docker image"
 
 compose build web
+echo "Checking new image before deployment"
+
+compose run --rm --no-deps \
+    --entrypoint python web \
+    backend/manage.py check --deploy
 
 echo "[5/8] Backing up PostgreSQL"
 
@@ -109,6 +114,11 @@ mv "${BACKUP_FILE}.tmp" "$BACKUP_FILE"
 
 rollback() {
     echo "Deployment failed. Attempting rollback."
+    echo "Failed container logs:"
+    docker logs --tail 100 "$WEB_CONTAINER" 2>&1 || true
+
+    echo "Failed container health check:"
+    docker inspect -f '{{json .State.Health}}' "$WEB_CONTAINER" || true
 
     local rollback_file="$RELEASE_DIR/compose.rollback.yml"
 
