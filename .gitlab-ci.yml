@@ -1,6 +1,7 @@
 
 stages:
   - verify
+  - deploy
 
 verify_runner:
   stage: verify
@@ -15,5 +16,21 @@ verify_runner:
     - docker --version
     - docker compose version
     - docker ps
-    - ls -la /home/ubuntu/industry-radar
+    - bash -n scripts/deploy_aws.sh
     - echo "Runner verification completed"
+
+deploy_aws:
+  stage: deploy
+  tags:
+    - deploy
+  resource_group: production
+  interruptible: false
+  timeout: 30m
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: manual
+      allow_failure: false
+  script:
+    - bash scripts/deploy_aws.sh
+  environment:
+    name: production
