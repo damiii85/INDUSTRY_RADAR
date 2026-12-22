@@ -134,3 +134,31 @@ EOF
         return 1
     fi
 }
+echo "[6/8] Deploying backend"
+
+if ! compose up -d --no-deps --no-build --pull never \
+    --force-recreate --wait --wait-timeout 240 web; then
+
+    rollback || echo "Rollback failed. Manual recovery required."
+    exit 1
+fi
+
+echo "[7/8] Checking container health and image"
+
+EXPECTED_IMAGE_ID=$(docker image inspect -f '{{.Id}}' "$NEW_IMAGE")
+ACTUAL_IMAGE_ID=$(docker inspect -f '{{.Image}}' "$WEB_CONTAINER")
+HEALTH_STATUS=$(docker inspect -f '{{.State.Health.Status}}' "$WEB_CONTAINER")
+
+if [[ "$HEALTH_STATUS" != "healthy" || "$ACTUAL_IMAGE_ID" != "$EXPECTED_IMAGE_ID" ]]; then
+    echo "Container health or image verification failed."
+    rollback || echo "Rollback failed. Manual recovery required."
+    exit 1
+fi
+
+echo "[8/8] Deployment completed"
+
+echo "$COMMIT_SHA" > "$RELEASES_DIR/.last-successful-release"
+
+compose ps
+
+echo "Successfully deployed: $COMMIT_SHA"
