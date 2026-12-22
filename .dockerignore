@@ -14,7 +14,9 @@
 **/*.db
 **/*.log
 data
-docs
+docs/**
+!docs/data/
+!docs/data/operating_facts_2025.json
 prototypes
 .codex
 .agents

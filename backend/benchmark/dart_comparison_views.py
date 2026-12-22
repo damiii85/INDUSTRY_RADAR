@@ -12,7 +12,7 @@ from accounts.serializers import StrictSerializer
 from companies.models import Company
 from common.pagination import PublicPagination
 from .dart_comparison import compare_companies
-from .dart_strategy import run_strategy
+from .dart_strategy import StrategyRequestBlocked, attempt_details, run_strategy
 from .models import AIUsageEvent, SavedComparisonReport
 from .services import hashed
 from industry_radar.ai_client import AIError
@@ -123,6 +123,7 @@ class SavedComparisonDetail(RetrieveAPIView):
 
 
 class DartStrategyInput(DartComparisonQuery):
+    retry_event_id = serializers.IntegerField(min_value=1, required=False)
     external_ai_consent = serializers.BooleanField()
     comparison_version = serializers.RegexField(r'\A[0-9a-f]{64}\Z', required=False)
 
@@ -143,9 +144,18 @@ class DartStrategyView(APIView):
         peer = get_object_or_404(Company, pk=params['peer_id'])
         try:
             response = Response(run_strategy(request.user, company, peer, params))
+        except StrategyRequestBlocked as error:
+            response = Response({'error': {'code': error.error_code, 'message': str(error.detail),
+                                           'fields': {}}, 'attempt': error.attempt}, status=409)
         except AIError as error:
             code = str(error)
             response = Response({'error': {'code': code, 'message': '전략 분석을 검증하지 못했습니다.', 'fields': {}}},
                                 status=502 if code.startswith('STRATEGY_') else 504 if 'TIMEOUT' in code else 503)
+            event = AIUsageEvent.objects.filter(
+                user=request.user, operation='dart_strategy',
+                pk=getattr(error, 'strategy_attempt_id', None),
+            ).first()
+            if event:
+                response.data['attempt'] = attempt_details(event)
         response['Cache-Control'] = 'no-store'
         return response

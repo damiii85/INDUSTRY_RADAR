@@ -6,6 +6,7 @@ COPY requirements.txt ./
 COPY deploy/requirements.txt deploy/requirements.txt
 RUN pip install --no-cache-dir -r deploy/requirements.txt
 COPY backend/ backend/
+COPY docs/data/operating_facts_2025.json docs/data/operating_facts_2025.json
 COPY deploy/start.py deploy/start.py
 RUN useradd --uid 10001 --create-home radar && mkdir staticfiles
 USER radar
