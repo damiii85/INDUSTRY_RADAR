@@ -45,6 +45,21 @@ ROLLBACK_IMAGE="industry-radar:rollback-${CI_JOB_ID:-$$}"
 
 docker image tag "$PREVIOUS_IMAGE" "$ROLLBACK_IMAGE"
 
+PREVIOUS_CONFIG_FILES=$(docker inspect \
+    -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' \
+    "$WEB_CONTAINER")
+
+IFS=',' read -r -a PREVIOUS_FILES <<< "$PREVIOUS_CONFIG_FILES"
+
+PREVIOUS_COMPOSE_ARGS=()
+
+for file in "${PREVIOUS_FILES[@]}"; do
+    test -r "$file"
+    PREVIOUS_COMPOSE_ARGS+=(-f "$file")
+done
+
+test "${#PREVIOUS_COMPOSE_ARGS[@]}" -gt 0
+
 echo "[2/8] Preparing release directory"
 
 mkdir -p "$RELEASE_DIR"
@@ -88,44 +103,34 @@ docker exec "$DB_CONTAINER" sh -c \
     > "${BACKUP_FILE}.tmp"
 
 test -s "${BACKUP_FILE}.tmp"
+docker exec -i "$DB_CONTAINER" pg_restore -l \
+    < "${BACKUP_FILE}.tmp" > /dev/null
 mv "${BACKUP_FILE}.tmp" "$BACKUP_FILE"
 
 rollback() {
-    echo "Deployment failed. Attempting image rollback."
+    echo "Deployment failed. Attempting rollback."
 
-    cat > "$OVERRIDE_FILE" <<EOF
+    local rollback_file="$RELEASE_DIR/compose.rollback.yml"
+
+    cat > "$rollback_file" <<EOF
 services:
   web:
     image: $ROLLBACK_IMAGE
 EOF
 
-    compose up -d --no-deps --no-build \
-        --force-recreate --wait --wait-timeout 240 web
+    if docker compose \
+        --project-name "$PROJECT" \
+        --env-file "$ENV_FILE" \
+        "${PREVIOUS_COMPOSE_ARGS[@]}" \
+        -f "$rollback_file" \
+        up -d --no-deps --no-build --pull never \
+        --force-recreate --wait --wait-timeout 240 web; then
 
-    echo "Previous image restored."
-    echo "Database migrations require separate review."
+        echo "Previous image and Compose configuration restored."
+        echo "Database migrations require separate review."
+        return 0
+    else
+        echo "Rollback failed. Manual recovery required."
+        return 1
+    fi
 }
-
-echo "[6/8] Deploying backend"
-
-if ! compose up -d --no-deps --no-build \
-    --force-recreate --wait --wait-timeout 240 web; then
-
-    rollback || echo "Rollback failed. Manual recovery required."
-    exit 1
-fi
-
-echo "[7/8] Checking container health"
-
-if [ "$(docker inspect -f '{{.State.Health.Status}}' "$WEB_CONTAINER")" != "healthy" ]; then
-    rollback || echo "Rollback failed. Manual recovery required."
-    exit 1
-fi
-
-echo "[8/8] Deployment completed"
-
-echo "$COMMIT_SHA" > "$RELEASES_DIR/.last-successful-release"
-
-compose ps
-
-echo "Successfully deployed: $COMMIT_SHA"
