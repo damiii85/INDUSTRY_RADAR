@@ -31,6 +31,8 @@ deploy_aws:
       when: manual
       allow_failure: false
   script:
-    - bash scripts/deploy_aws.sh
+  - bash scripts/deploy_aws.sh
+  - test "$(cat /home/ubuntu/industry-radar/releases/.last-successful-release)" = "$CI_COMMIT_SHA"
+  - test "$(docker inspect -f '{{.Config.Image}}' industry-radar-deploy-web-1)" = "industry-radar:$CI_COMMIT_SHA"
   environment:
     name: production
