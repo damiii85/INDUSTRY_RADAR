@@ -1,7 +1,7 @@
-
 stages:
   - verify
   - deploy
+  - deploy_frontend
 
 verify_runner:
   stage: verify
@@ -31,8 +31,42 @@ deploy_aws:
       when: on_success
       allow_failure: false
   script:
-  - bash scripts/deploy_aws.sh
-  - test "$(cat /home/ubuntu/industry-radar/releases/.last-successful-release)" = "$CI_COMMIT_SHA"
-  - test "$(docker inspect -f '{{.Config.Image}}' industry-radar-deploy-web-1)" = "industry-radar:$CI_COMMIT_SHA"
+    - bash scripts/deploy_aws.sh
+    - test "$(cat /home/ubuntu/industry-radar/releases/.last-successful-release)" = "$CI_COMMIT_SHA"
+    - test "$(docker inspect -f '{{.Config.Image}}' industry-radar-deploy-web-1)" = "industry-radar:$CI_COMMIT_SHA"
   environment:
     name: production
+
+deploy_vercel:
+  stage: deploy_frontend
+  tags:
+    - deploy
+  resource_group: production-frontend
+  interruptible: false
+  timeout: 20m
+  needs:
+    - deploy_aws
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+      allow_failure: false
+  script:
+    - test -n "$VERCEL_TOKEN"
+    - test -n "$VERCEL_ORG_ID"
+    - test -n "$VERCEL_PROJECT_ID"
+    - |
+      docker run --rm \
+        -e VERCEL_TOKEN \
+        -e VERCEL_ORG_ID \
+        -e VERCEL_PROJECT_ID \
+        -v "$CI_PROJECT_DIR/frontend:/app:ro" \
+        node:22-bookworm-slim \
+        sh -ec '
+          mkdir -p /tmp/frontend
+          cp -R /app/. /tmp/frontend/
+          cd /tmp/frontend
+          npx --yes vercel@69.7.0 deploy --prod --yes --token "$VERCEL_TOKEN"
+        '
+  environment:
+    name: production-frontend
+    url: https://industry-radar-opal.vercel.app
