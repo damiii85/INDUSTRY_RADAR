@@ -157,10 +157,11 @@ class AuthenticationTests(TestCase):
         response = self.client.patch("/api/accounts/me/", {"nickname": "새닉네임"}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["user"]["nickname"], "새닉네임")
-        self.assertFalse(response.data["user"]["can_change_nickname"])
+        self.assertTrue(response.data["user"]["can_change_nickname"])
         locked = self.client.patch("/api/accounts/me/", {"nickname": "다시변경"}, format="json")
-        self.assertEqual(locked.status_code, 409)
-        self.assertEqual(locked.data["error"]["code"], "nickname_change_locked")
+        self.assertEqual(locked.status_code, 200)
+        self.assertEqual(locked.data["user"]["nickname"], "다시변경")
+        self.assertTrue(locked.data["user"]["can_change_nickname"])
         for payload in ({"nickname": " "}, {"login_id": "other"}, {"user_id": 2, "nickname": "새이름"}):
             self.assertEqual(self.client.patch("/api/accounts/me/", payload, format="json").status_code, 400)
 

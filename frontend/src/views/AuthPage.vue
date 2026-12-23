@@ -17,6 +17,10 @@ const pending = ref(false)
 const fields = ref({})
 const consent = ref({})
 const consentComplete = computed(() => consent.value.terms_accepted && consent.value.privacy_accepted && consent.value.cookies_accepted && consent.value.document_hash)
+const socialDialog = ref(null)
+const socialProvider = ref('')
+const socialConsent = ref({})
+const socialConsentComplete = computed(() => socialConsent.value.terms_accepted && socialConsent.value.privacy_accepted && socialConsent.value.cookies_accepted && socialConsent.value.document_hash)
 const socialProviders = ref({ google: false, kakao: false })
 const socialLoading = ref(true)
 const socialLoadError = ref(false)
@@ -34,20 +38,33 @@ async function loadSocialProviders() {
 }
 onMounted(loadSocialProviders)
 
-async function socialLogin(provider) {
+async function socialLogin(provider, acceptance = null) {
   if (pending.value) return
-  if (props.signup && !consentComplete.value) { message.value = '먼저 아래 약관·개인정보·필수 쿠키 내용을 확인하고 동의해 주세요.'; return }
+  if (props.signup && !acceptance) {
+    socialConsent.value = {}
+    socialProvider.value = provider
+    socialDialog.value.showModal()
+    return
+  }
   pending.value = true
   message.value = ''
   try {
     const requested = new URLSearchParams(window.location.search).get('next') || '/companies'
     const next = /^\/(?:companies(?:\/compare|\/\d+)?|mypage(?:\/company|\/reports\/\d+)?|insights(?:\/new|\/\d+(?:\/edit)?)?)$/.test(requested) ? requested : '/companies'
-    const result = await startSocialLogin(provider, next, props.signup ? consent.value : { login_only: true })
+    const result = await startSocialLogin(provider, next, props.signup ? acceptance : { login_only: true })
     window.location.assign(result.authorization_url)
   } catch (error) {
     message.value = error.message || '간편 로그인을 시작하지 못했습니다. 다시 시도해 주세요.'
     pending.value = false
   }
+}
+
+function confirmSocialSignup() {
+  if (!socialConsentComplete.value || pending.value) return
+  const provider = socialProvider.value
+  const acceptance = { ...socialConsent.value }
+  socialDialog.value.close()
+  socialLogin(provider, acceptance)
 }
 
 document.title = `${title} | Industry Radar`
@@ -111,7 +128,7 @@ if (new URLSearchParams(window.location.search).get('consent_withdrawn') === '1'
   message.value = '개인정보 동의를 철회하고 로그아웃했습니다. 기존 데이터는 자동 삭제되지 않으며 삭제 요청 방법은 개인정보 안내에서 확인할 수 있습니다.'
 }
 if (props.signup && new URLSearchParams(window.location.search).get('social_signup') === '1') {
-  message.value = '아직 가입되지 않은 소셜 계정입니다. 약관·개인정보·쿠키 안내에 동의한 뒤 아래 간편 로그인 버튼으로 가입해 주세요. 아이디·비밀번호 입력은 필요 없습니다.'
+  message.value = '아직 가입되지 않은 소셜 계정입니다. 아래 간편 로그인 버튼을 눌러 가입해 주세요. 아이디·비밀번호 입력은 필요 없습니다.'
 }
 </script>
 
@@ -195,16 +212,33 @@ if (props.signup && new URLSearchParams(window.location.search).get('social_sign
           <p v-if="socialLoading" class="field-hint" role="status">간편 로그인을 확인하고 있습니다.</p>
           <p v-else-if="socialLoadError" class="field-hint" role="alert">간편 로그인을 확인하지 못했습니다. <button class="social-retry" type="button" @click="loadSocialProviders">다시 확인</button></p>
           <p v-else-if="!socialProviders.google && !socialProviders.kakao" class="field-hint">간편 로그인은 준비 중입니다. 아이디로 로그인할 수 있습니다.</p>
-          <p v-else class="field-hint">처음 이용하면 계정이 생성됩니다. 기존 아이디 계정과는 별도로 관리됩니다.</p>
+          <p v-else class="field-hint">{{ signup ? '버튼을 누른 뒤 필수 동의를 확인하면 가입을 진행해요. 아이디·비밀번호 입력은 필요 없어요.' : '가입한 소셜 계정으로 로그인해 주세요. 처음 이용한다면 회원가입으로 안내해 드려요.' }}</p>
         </section>
         <p v-if="signup" class="switch-page">이미 계정이 있으신가요? <a href="/login">로그인</a></p>
         <p v-else class="switch-page">계정이 없으신가요? <a href="/signup">회원가입</a></p>
       </div>
     </section>
+    <dialog ref="socialDialog" class="social-consent-dialog" aria-labelledby="social-consent-title"
+      @close="socialProvider = ''; socialConsent = {}">
+      <h2 id="social-consent-title">{{ socialProvider === 'kakao' ? '카카오' : 'Google' }}로 가입하기</h2>
+      <p>처음 가입할 때 필요한 서비스 동의예요. 자세한 내용은 펼쳐서 확인할 수 있어요.</p>
+      <ConsentFields v-if="socialProvider" :key="socialProvider" v-model="socialConsent" />
+      <div class="social-consent-actions">
+        <button type="button" class="cancel-social" @click="socialDialog.close()">취소</button>
+        <button type="button" :disabled="!socialConsentComplete || pending" @click="confirmSocialSignup">동의하고 계속하기</button>
+      </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
+.social-consent-dialog { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 24px; border: 1px solid #d5e0ed; border-radius: 14px; color: #243e5f; text-align: left; }
+.social-consent-dialog::backdrop { background: #071a3866; }
+.social-consent-dialog h2 { margin: 0 0 12px; font-size: 21px; }
+.social-consent-dialog > p { font-size: 14px; line-height: 1.7; }
+.social-consent-actions { display: flex; gap: 12px; margin-top: 16px; }
+.social-consent-actions .cancel-social { background: #eef3fa; color: #31577e; }
+.social-consent-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .social-login { margin-top: 24px; }
 .social-divider { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: #6c7b8e; font-size: 12px; }
 .social-divider::before, .social-divider::after { content: ''; height: 1px; background: #dfe5ed; flex: 1; }
