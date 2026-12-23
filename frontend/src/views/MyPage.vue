@@ -208,9 +208,8 @@ document.title = '마이페이지 | Industry Radar'
             <div><dt>닉네임</dt><dd>{{ auth.user.nickname || '미설정' }}</dd></div>
             <div><dt>이메일</dt><dd>{{ auth.user.email }}</dd></div>
           </dl>
-          <p v-if="!auth.user.can_change_nickname" class="field-help">닉네임 변경을 완료했습니다. 다시 변경할 수 없습니다.</p>
-          <form v-else class="nickname-form" @submit.prevent="confirmNickname">
-            <p class="field-help">닉네임은 한 번만 변경할 수 있습니다. 신중하게 선택해 주세요.</p>
+          <form class="nickname-form" @submit.prevent="confirmNickname">
+            <p class="field-help">닉네임은 언제든 변경할 수 있습니다.</p>
             <label for="nickname">닉네임 변경</label>
             <div class="nickname-action">
               <input id="nickname" v-model="nickname" minlength="2" maxlength="20" required />
@@ -294,7 +293,7 @@ document.title = '마이페이지 | Industry Radar'
     </div>
     <dialog ref="nicknameDialog" aria-labelledby="nickname-confirm-title">
       <h2 id="nickname-confirm-title">닉네임을 변경하시겠습니까?</h2>
-      <p>‘{{ nickname }}’으로 변경하면 다시 바꿀 수 없습니다.</p>
+      <p>닉네임을 ‘{{ nickname }}’으로 변경합니다.</p>
       <div class="dialog-actions">
         <button type="button" class="secondary-button" @click="nicknameDialog.close()">취소</button>
         <button type="button" @click="applyNickname">변경하기</button>

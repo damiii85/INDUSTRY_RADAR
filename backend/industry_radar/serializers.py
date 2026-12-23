@@ -29,8 +29,16 @@ class RagInput(StrictSerializer):
 
 class CompanyRagInput(RagInput):
     case_id = None
+    company_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    peer_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     years = serializers.ListField(child=serializers.IntegerField(min_value=2000, max_value=2100),
                                   min_length=1, max_length=3)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.get('peer_id') == attrs['company_id']:
+            raise serializers.ValidationError('서로 다른 두 기업을 선택해 주세요.')
+        return attrs
 
 
 class PostInput(StrictSerializer):

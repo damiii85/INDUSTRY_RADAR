@@ -727,7 +727,7 @@ paths:
       tags:
       - accounts
       operationId: accounts_me_update
-      summary: 닉네임 1회 변경
+      summary: 닉네임 변경 (횟수 제한 없음)
       security:
       - bearerAuth: []
       requestBody:
@@ -758,14 +758,14 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: 이미 변경한 닉네임
+          description: 현재 닉네임 변경 API에서는 반환하지 않는 이전 호환 상태 코드.
   /api/companies/:
     get:
       tags:
       - companies
       operationId: companies_list
       summary: 기업 검색
-      description: 저장된 회사명, 한글 초성, 종목코드, DART 고유번호로 기업을 검색한다.
+      description: 검색어 없이 전체 원장을 탐색할 수 있다. 기본은 현재 유효 보고서 보유 기업, 종목코드 보유 기업, 종목코드·기업명·고유번호 순이다. 검색어가 있으면 기존 정확 일치·접두·부분 일치 순위를 우선한다.
       security: []
       parameters:
       - name: q
@@ -793,6 +793,22 @@ paths:
           type: string
           maxLength: 40
         description: 저장된 industry_category 또는 industry_code 정확 일치. 생략/빈 값 허용.
+      - name: industry_group
+        in: query
+        required: false
+        description: 저장된 DART 업종 코드의 지원되는 2자리 상위 분류. unknown은 코드 없음·형식/분류 미확인. 이름으로 추정하지 않는다.
+        schema:
+          type: string
+          pattern: '^(?:[0-9]{2}|unknown)?$'
+          default: ''
+      - name: ordering
+        in: query
+        required: false
+        description: 검색어가 없는 탐색 정렬. 검색어가 있으면 검색 일치 순위 유지.
+        schema:
+          type: string
+          enum: [reports_first, name]
+          default: reports_first
       - name: year
         in: query
         schema:
@@ -2107,6 +2123,7 @@ paths:
       - industry_radar
       operationId: radar_company_chat_scope
       summary: 기업 공시 검색 범위
+      description: peer_id가 있으면 두 기업을 검색한다. 생략 시 회원 등록 기업을 비교 기준으로 자동 연결하며 같은 기업이거나 미등록이면 단일 검색을 안내한다. years(쉼표 구분 1~3개), as_of 선택 가능. 예시 질문은 양쪽의 해당 근거가 있을 때만 제공하며 AI 호출은 없다.
       security:
       - bearerAuth: []
       parameters:
@@ -2115,6 +2132,21 @@ paths:
         schema:
           $ref: '#/components/schemas/DomainId'
         required: true
+      - name: peer_id
+        in: query
+        schema:
+          $ref: '#/components/schemas/DomainId'
+        description: 분석 대상 기업. company_id는 비교 기준 기업이다.
+      - name: years
+        in: query
+        schema:
+          type: string
+        description: 쉼표로 구분한 사업연도 1~3개.
+      - name: as_of
+        in: query
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: 선택 기업과 검색 가능 연도
@@ -2132,6 +2164,18 @@ paths:
                     type: object
                   strategy:
                     type: string
+                  comparison:
+                    type: boolean
+                  peer:
+                    type: object
+                    nullable: true
+                    description: 비교 기업의 company_id, company_name, years. 단일 검색이면 null.
+                  scope_notice:
+                    type: string
+                  suggested_questions:
+                    type: array
+                    items:
+                      type: string
                   today:
                     type: string
                     format: date
@@ -2165,7 +2209,7 @@ paths:
       tags:
       - industry_radar
       operationId: radar_company_chat_ask
-      summary: 선택 기업 공시 질문
+      summary: 두 기업 공시 비교 질문 또는 단일 기업 질문
       security:
       - bearerAuth: []
       requestBody:
@@ -2436,6 +2480,7 @@ components:
   schemas:
     CompanyRagRequest:
       type: object
+      description: peer_id를 지정하면 company_id와 두 기업을 비교한다. 생략 시 회원 등록 기업과 연결한다. 동일 기업은 거절한다.
       required:
       - company_id
       - years
@@ -2443,6 +2488,8 @@ components:
       - external_ai_consent
       properties:
         company_id:
+          $ref: '#/components/schemas/DomainId'
+        peer_id:
           $ref: '#/components/schemas/DomainId'
         years:
           type: array
@@ -3403,6 +3450,12 @@ components:
         industry_category:
           type: string
           maxLength: 40
+        industry_group:
+          type: string
+          description: DART 업종 코드의 지원되는 2자리 상위 분류 또는 unknown. 원문 코드는 보존.
+        industry_name:
+          type: string
+          description: 상위 분류의 탐색용 한글 표시명. 확인 불가 시 분류 미확인.
         collected_years:
           type: array
           uniqueItems: true
@@ -3419,6 +3472,8 @@ components:
       - analysis_status
       - available_years
       - industry_category
+      - industry_group
+      - industry_name
       - collected_years
     CompanyDetail:
       type: object
@@ -3469,6 +3524,12 @@ components:
         industry_category:
           type: string
           maxLength: 40
+        industry_group:
+          type: string
+          description: DART 업종 코드의 지원되는 2자리 상위 분류 또는 unknown. 원문 코드는 보존.
+        industry_name:
+          type: string
+          description: 상위 분류의 탐색용 한글 표시명. 확인 불가 시 분류 미확인.
         collected_years:
           type: array
           uniqueItems: true
@@ -3487,6 +3548,8 @@ components:
       - profile
       - profile_fetched_at
       - industry_category
+      - industry_group
+      - industry_name
       - collected_years
     BusinessOverviewExcerpt:
       type: object
@@ -3601,18 +3664,31 @@ components:
       type: object
       description: 공개 API 인용 구조. 저장 evidence의 hash/start/end/claim_key와 다르며 메타데이터를 서버에서 보강한다.
       properties:
+        company_id:
+          $ref: '#/components/schemas/DomainId'
+        company_name:
+          type: string
+        company_role:
+          type: string
+          enum: [company, peer]
         source_block_id:
           type: integer
           minimum: 1
           nullable: true
-          description: 공시 원문 블록 ID. 검증 재무 지표 인용은 null이다.
+          description: 공시 원문 블록 ID. 검증 재무·운영 지표 요약 인용은 null이다.
         source_kind:
           type: string
-          enum: [paragraph, financial]
+          enum: [paragraph, financial, operating]
           description: 기업 공시 채팅에서 표시하는 근거 유형.
         source_id:
           type: string
-          description: 기업 공시 채팅의 근거 식별자. 재무 근거는 financial 접두어를 사용한다.
+          description: 기업 공시 채팅의 근거 식별자. 재무는 financial, 검증 표 지표는 operating 접두어를 사용한다.
+        metric_label:
+          type: string
+          description: 운영 지표의 공시 항목명.
+        metric_scope:
+          type: string
+          description: 운영 지표의 공시 산정 범위.
         quote:
           type: string
           description: 실제 허용/검색된 SourceBlock 원문 조각의 연속 부분문자열.
@@ -3722,6 +3798,21 @@ components:
       properties:
         company_id:
           $ref: '#/components/schemas/DomainId'
+        peer_id:
+          $ref: '#/components/schemas/DomainId'
+        companies:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            properties:
+              company_id:
+                $ref: '#/components/schemas/DomainId'
+              company_name:
+                type: string
+              role:
+                type: string
+                enum: [company, peer]
         years:
           type: array
           items:
@@ -3746,14 +3837,32 @@ components:
           example: approved-case-lexical-v2
         top_k:
           type: integer
-          description: 현재 계약 Top5. 향후 변경은 계약 검토.
+          description: 단일/사례 5, 두 기업 비교는 기업별 5개씩 총 10.
           enum:
           - 5
+          - 10
+        per_company:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            properties:
+              company_id:
+                $ref: '#/components/schemas/DomainId'
+              company_name:
+                type: string
+              role:
+                type: string
+                enum: [company, peer]
+              returned_chunks:
+                type: integer
+                minimum: 0
+                maximum: 5
         returned_chunks:
           type: integer
           description: 중복 제거 후 실제 선택 청크 수.
           minimum: 0
-          maximum: 5
+          maximum: 10
       required:
       - strategy
       - top_k
@@ -3762,6 +3871,19 @@ components:
       type: object
       description: ''
       properties:
+        comparison_notes:
+          type: array
+          description: 서버가 지표 항목·산정 범위 차이로 제공하는 비교 제한 안내. 공시 원문 인용이나 AI 주장이 아니다.
+          items:
+            type: string
+        comparison_status:
+          type: string
+          enum: [both_grounded, partial, unavailable]
+          description: 양쪽 인용 존재 여부. 수치 직접 비교 가능성이나 의미적 정확성의 보장이 아니다.
+        missing_data:
+          type: array
+          items:
+            type: string
         answer:
           type: string
           description: 짧은 출처 기반 답변. 근거 없으면 선택한 공시에서 확인할 수 없습니다.
@@ -3784,7 +3906,8 @@ components:
           type: boolean
         claims:
           type: array
-          maxItems: 3
+          description: 단일/사례 최대 3개, 두 기업 비교 최대 6개. 기업별 사실을 별도 인용한다.
+          maxItems: 6
           items:
             type: object
             properties:
@@ -3829,6 +3952,34 @@ components:
         filters:
           type: object
           properties:
+            summary:
+              type: object
+              properties:
+                total_companies:
+                  type: integer
+                  minimum: 0
+                report_companies:
+                  type: integer
+                  minimum: 0
+              required: [total_companies, report_companies]
+              description: 전체 저장 원장과 현재 유효·비철회 보고서 보유 기업 수. 검색·필터 결과 수와 구분.
+            industry_groups:
+              type: array
+              items:
+                type: object
+                properties:
+                  value:
+                    type: string
+                  label:
+                    type: string
+                  count:
+                    type: integer
+                    minimum: 0
+                  report_count:
+                    type: integer
+                    minimum: 0
+                required: [value, label, count, report_count]
+              description: 전체 저장 원장을 DART 업종 코드 상위 2자리로 집계. 미확인은 unknown. 보고서 보유 기업 수 내림차순이며 unknown은 마지막.
             industries:
               type: array
               items:

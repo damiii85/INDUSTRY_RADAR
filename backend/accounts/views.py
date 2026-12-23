@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from django.middleware.csrf import get_token, rotate_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -132,10 +132,6 @@ class MeView(APIView):
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=request.user.pk)
             profile = AccountProfile.objects.filter(user=request.user).first()
-            if profile and profile.nickname_changed_at is not None:
-                error = APIException("닉네임은 한 번만 변경할 수 있습니다.")
-                error.status_code = 409
-                raise error
             if profile and profile.nickname == serializer.validated_data["nickname"]:
                 raise ValidationError({"nickname": ["현재와 다른 닉네임을 입력해 주세요."]})
             AccountProfile.objects.update_or_create(

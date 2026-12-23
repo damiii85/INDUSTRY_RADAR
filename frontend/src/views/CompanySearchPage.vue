@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiRequest } from '../api'
 import { exploreTopics } from '../data/exploreTopics'
 
@@ -7,10 +7,12 @@ const initial = new URLSearchParams(window.location.search)
 const search = ref(initial.get('q') || '')
 const submittedQuery = ref(search.value.trim())
 const industry = ref(initial.get('industry') || '')
+const industryGroup = ref(initial.get('industry_group') || '')
 const year = ref(initial.get('year') || '')
-const browsing = ref(initial.get('browse') === 'all' || !!industry.value || !!year.value)
-const hasSearch = computed(() => !!submittedQuery.value || browsing.value)
+const hasReports = ref(['true', '1'].includes(initial.get('has_reports')))
+const ordering = ref(initial.get('ordering') || 'reports_first')
 const industries = ref([])
+const summary = ref(null)
 const years = ref([])
 const companies = ref([])
 const total = ref(0)
@@ -25,16 +27,19 @@ const showSuggestions = computed(() => suggestionOpen.value && suggestions.value
 const statusLabels = { ready: '분석 준비 완료', review_required: '분석 검토 중', data_pending: '분석 준비 중', no_reports: '보고서 미수집' }
 let controller = null
 let sequence = 0
+let revealResults = false
 
 async function loadCompanies(nextPage = 1) {
-  if (!hasSearch.value) return
   controller?.abort()
   controller = new AbortController()
   const current = ++sequence
   const params = new URLSearchParams({ page: nextPage, page_size: 20 })
   if (submittedQuery.value) params.set('q', submittedQuery.value)
   if (industry.value) params.set('industry', industry.value)
+  if (industryGroup.value) params.set('industry_group', industryGroup.value)
   if (year.value) params.set('year', year.value)
+  if (hasReports.value) params.set('has_reports', 'true')
+  if (ordering.value !== 'reports_first') params.set('ordering', ordering.value)
   const locationParams = new URLSearchParams(params)
   if (!submittedQuery.value) locationParams.set('browse', 'all')
   window.history.replaceState(null, '', `/companies?${locationParams}`)
@@ -46,12 +51,14 @@ async function loadCompanies(nextPage = 1) {
     companies.value = data.results
     total.value = data.count
     page.value = nextPage
-    const options = new Map((data.filters?.industries || []).map((item) => [
-      item.industry_category || item.industry_code,
-      item.industry_category || `업종 코드 ${item.industry_code}`,
-    ]))
-    industries.value = [...options].map(([value, label]) => ({ value, label }))
+    industries.value = data.filters?.industry_groups || []
+    summary.value = data.filters?.summary || null
     years.value = data.filters?.years || []
+    if (revealResults) {
+      revealResults = false
+      await nextTick()
+      document.getElementById('results-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
   } catch (failure) {
     if (failure.name === 'AbortError' || current !== sequence) return
     error.value = failure.message || '기업을 불러오지 못했습니다. 서버 연결을 확인해 주세요.'
@@ -63,39 +70,59 @@ async function loadCompanies(nextPage = 1) {
 }
 
 function clearResults() {
-  ++sequence
-  controller?.abort()
+  search.value = ''
   submittedQuery.value = ''
-  browsing.value = false
-  companies.value = []
-  total.value = 0
-  error.value = ''
   industry.value = ''
+  industryGroup.value = ''
   year.value = ''
-  loading.value = false
-  window.history.replaceState(null, '', '/companies')
-}
-
-function browseCompanies() {
-  browsing.value = true
+  hasReports.value = false
+  ordering.value = 'reports_first'
+  suggestionOpen.value = false
   loadCompanies()
 }
 
-function exploreCompany(query) {
-  search.value = query
-  submitSearch()
+function chooseIndustry(value) {
+  search.value = ''
+  submittedQuery.value = ''
+  industry.value = ''
+  industryGroup.value = value
+  revealResults = true
+  loadCompanies()
 }
 
 function submitSearch() {
   suggestionOpen.value = false
   submittedQuery.value = search.value.trim()
+  industry.value = ''
+  industryGroup.value = ''
+  year.value = ''
+  hasReports.value = false
+  revealResults = true
   loadCompanies()
+}
+
+async function exploreCompany(query) {
+  error.value = ''
+  try {
+    const params = new URLSearchParams({ q: query })
+    const data = await apiRequest(`/api/companies/?${params}`)
+    if (data.results?.length) {
+      window.location.assign(`/companies/${data.results[0].id}`)
+      return
+    }
+    search.value = query
+    submitSearch()
+  } catch (failure) {
+    error.value = failure.message || '기업을 불러오지 못했어요.'
+    revealResults = true
+    await nextTick()
+    document.getElementById('results-title')?.scrollIntoView({ block: 'start' })
+  }
 }
 
 function updateSuggestionInput(event) {
   suggestionQuery.value = event.target.value
   suggestionOpen.value = true
-  clearResults()
 }
 
 function openSuggestions(event) {
@@ -149,7 +176,6 @@ watch([suggestionQuery, suggestionOpen], ([query, open], _, onCleanup) => {
   })
 })
 
-watch([industry, year], () => loadCompanies())
 onMounted(() => loadCompanies(page.value))
 onBeforeUnmount(() => controller?.abort())
 </script>
@@ -180,13 +206,12 @@ onBeforeUnmount(() => controller?.abort())
             autocomplete="off"
             placeholder="기업명, 초성 또는 종목코드를 입력하세요."
             maxlength="100"
-            required
             @input="updateSuggestionInput"
             @focus="openSuggestions"
             @blur="suggestionOpen = false"
             @keydown="handleSuggestionKeys"
           />
-          <button type="submit" :disabled="!search.trim()">검색</button>
+          <button type="submit">검색</button>
         </form>
         <ul v-show="showSuggestions" id="company-suggestions" class="company-suggestions" role="listbox" aria-label="추천 기업">
           <li v-for="(company, index) in suggestions" :id="`company-suggestion-${index}`" :key="company.id" role="option"
@@ -204,32 +229,54 @@ onBeforeUnmount(() => controller?.abort())
       </div>
     </section>
 
-    <section v-if="!hasSearch" class="explore content-width" aria-labelledby="explore-title">
-      <div class="explore-heading"><div><p class="explore-eyebrow">어디서 시작할지 고민된다면</p><h2 id="explore-title">산업별로 기업을 둘러보세요</h2><p>관심 있는 분야의 기업을 골라 공시를 살펴보세요. 분야별 탐색 예시이며, 시장 순위나 AI 추천 결과는 아닙니다.</p></div><button type="button" class="browse-all" @click="browseCompanies">수집된 전체 기업 보기 <span aria-hidden="true">→</span></button></div>
+    <section class="topic-explore content-width" aria-labelledby="topic-title">
+      <h2 id="topic-title">산업별로 기업을 둘러보세요</h2>
+      <p>관심 있는 분야의 기업에서 탐색을 시작해 보세요. 분야별 예시이며 시장 순위나 AI 추천은 아닙니다.</p>
       <div class="topic-grid">
-        <article v-for="(topic, index) in exploreTopics" :key="topic.title" class="topic-card">
-          <span class="topic-number">{{ String(index + 1).padStart(2, '0') }}</span><h3>{{ topic.title }}</h3><p>{{ topic.description }}</p>
-          <div class="topic-companies"><button v-for="company in topic.companies" :key="company.query" type="button" @click="exploreCompany(company.query)">{{ company.label }} <span aria-hidden="true">↗</span></button></div>
+        <article v-for="topic in exploreTopics" :key="topic.title" class="topic-card">
+          <h3>{{ topic.title }}</h3><p>{{ topic.description }}</p>
+          <div class="topic-companies"><button v-for="company in topic.companies" :key="company.query" type="button" @click="exploreCompany(company.query)">{{ company.label }} ↗</button></div>
         </article>
       </div>
     </section>
+    <section class="industry-browse content-width" aria-labelledby="explore-title">
+      <div class="explore-heading">
+        <div><p class="explore-eyebrow">기업 이름을 몰라도 괜찮아요</p><h2 id="explore-title">업종별로 기업을 둘러보세요</h2>
+          <p>보고서가 있는 기업부터 보여드려요. 관심 업종을 고르거나 전체 기업을 살펴보세요.</p></div>
+        <p v-if="summary" class="catalog-summary">DART 기업 원장 <strong>{{ summary.total_companies.toLocaleString() }}</strong>개<br />보고서 보유 기업 <strong>{{ summary.report_companies.toLocaleString() }}</strong>개</p>
+      </div>
+      <div v-if="industries.length" class="industry-chips" role="group" aria-label="업종별 기업 탐색">
+        <button type="button" :aria-pressed="!industryGroup && !industry" @click="chooseIndustry('')">전체 업종</button>
+        <button v-for="item in industries.filter(item => item.value !== 'unknown')" :key="item.value" type="button"
+          :aria-pressed="industryGroup === item.value" @click="chooseIndustry(item.value)">
+          {{ item.label }} <span>{{ (hasReports ? item.report_count : item.count).toLocaleString() }}</span>
+        </button>
+      </div>
+      <p class="industry-notice">DART에 기록된 업종 코드의 상위 분류 기준이며, 업종 정보가 없는 기업은 ‘분류 미확인’에서 볼 수 있어요.</p>
+    </section>
 
-    <section v-if="hasSearch" class="results content-width" aria-labelledby="results-title">
+    <section class="results content-width" aria-labelledby="results-title">
       <div class="results-heading">
         <div>
-          <h2 id="results-title">{{ submittedQuery ? '검색 결과' : '수집된 기업' }} <span role="status">({{ total }}건)</span></h2>
-          <p class="sample-label">저장된 공시 데이터 기준 · 검토 대기와 공개 가능한 분석을 구분합니다.</p>
-          <button type="button" class="back-to-topics" @click="search = ''; clearResults()">산업별 탐색으로 돌아가기</button>
+          <h2 id="results-title">{{ submittedQuery ? '검색 결과' : hasReports ? '보고서 보유 기업' : '전체 기업' }} <span role="status">({{ total.toLocaleString() }}건)</span></h2>
+          <p class="sample-label">{{ ordering === 'reports_first' && !submittedQuery ? '보고서 보유 기업 → 종목코드가 있는 기업 순으로 표시합니다.' : '선택한 검색·정렬 조건의 결과입니다.' }} 보고서 확보와 AI 분석 승인은 구분합니다.</p>
+          <p v-if="industry" class="sample-label">업종 코드 조건: {{ industry }}</p>
+          <button type="button" class="back-to-topics" @click="clearResults">검색·필터 초기화</button>
         </div>
         <div class="result-filters">
-          <select v-model="industry" aria-label="산업 분류">
+          <select v-model="industryGroup" aria-label="산업 분류" @change="chooseIndustry(industryGroup)">
             <option value="">업종 전체</option>
-            <option v-for="item in industries" :key="item.value" :value="item.value">{{ item.label }}</option>
+            <option v-for="item in industries" :key="item.value" :value="item.value">{{ item.label }} ({{ (hasReports ? item.report_count : item.count).toLocaleString() }})</option>
           </select>
-          <select v-model="year" aria-label="수집 보고서 사업연도">
+          <select v-model="year" aria-label="수집 보고서 사업연도" @change="loadCompanies()">
             <option value="">보고서 사업연도 전체</option>
             <option v-for="item in years" :key="item" :value="item">{{ item }}년</option>
           </select>
+          <select v-model="ordering" aria-label="기업 정렬" @change="loadCompanies()">
+            <option value="reports_first">보고서 보유 기업 우선</option>
+            <option value="name">기업명순</option>
+          </select>
+          <label class="report-toggle"><input v-model="hasReports" type="checkbox" @change="loadCompanies()" />보고서 있는 기업만</label>
         </div>
       </div>
       <p v-if="loading" role="status" class="empty">기업을 검색하고 있습니다.</p>
@@ -251,7 +298,7 @@ onBeforeUnmount(() => controller?.abort())
                 <span>{{ company.name }} <span class="stock-code">({{ company.stock_code || company.corp_code }})</span></span>
               </a>
             </th>
-            <td>{{ company.industry_category || (company.industry_code ? `업종 코드 ${company.industry_code}` : '분류 미확인') }}</td>
+            <td>{{ company.industry_name || '분류 미확인' }}<small v-if="company.industry_code" class="industry-code">DART {{ company.industry_code }}</small></td>
             <td>
               {{ statusLabels[company.analysis_status] || '상태 확인 중' }}
               <div v-if="company.available_years.length">공개 분석: {{ company.available_years.join(', ') }}년</div>
@@ -272,6 +319,16 @@ onBeforeUnmount(() => controller?.abort())
 </template>
 
 <style scoped>
+#results-title { scroll-margin-top: 90px; }
+.topic-explore { padding-block: 12px 32px; }
+.topic-explore > p, .topic-card p { color: #60718a; font-size: 13px; line-height: 1.8; }
+.topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.topic-card { min-width: 0; padding: 22px; border: 1px solid #e0e8f2; border-radius: 12px; background: #f8faff; }
+.topic-card h3 { margin: 0 0 10px; font-size: 19px; }
+.topic-companies { display: flex; flex-wrap: wrap; gap: 8px; }
+.topic-companies button { min-height: 40px; padding: 8px 10px; border: 1px solid #dce6f2; border-radius: 6px; background: white; color: #315d91; font: inherit; font-size: 12px; cursor: pointer; }
+@media (max-width: 900px) { .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .topic-grid { grid-template-columns: minmax(0, 1fr); } }
 .search-with-suggestions { position: relative; }
 .company-suggestions { position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 5; list-style: none; margin: 0; padding: 6px; border: 1px solid #c7d6e9; border-radius: 12px; background: white; color: #101c35; box-shadow: 0 12px 24px #0b1f462e; }
 .company-suggestions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; border-radius: 7px; cursor: pointer; }
@@ -422,23 +479,24 @@ button:disabled {
 }
 
 .public-guide { margin: 16px 0 0; color: #40577a; font-size: 13px; line-height: 1.7; }
-.explore { padding-block: 12px 72px; }
+.industry-browse { padding-block: 12px 30px; }
+.industry-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.industry-chips button { min-height: 38px; padding: 8px 12px; border: 1px solid #d8e3f0; border-radius: 20px; background: #fff; color: #385c85; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.industry-chips button[aria-pressed='true'] { border-color: #214f85; background: #214f85; color: white; }
+.industry-chips button span { margin-left: 4px; font-size: 11px; opacity: .8; }
+.industry-notice { color: #64748b; font-size: 12px; line-height: 1.7; }
+.catalog-summary { flex-shrink: 0; padding: 12px 16px; border-radius: 9px; background: #f0f5fb; }
+.report-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; white-space: nowrap; }
+.industry-code { display: block; margin-top: 5px; font-size: 11px; color: #7b8ba1; }
+.result-filters { max-width: 100%; }
+.result-filters select { max-width: min(100%, 280px); }
 .explore-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 26px; }
 .explore-heading p { max-width: 680px; margin: 10px 0 0; color: #60718a; font-size: 14px; line-height: 1.8; word-break: keep-all; }
 .explore-heading .explore-eyebrow { margin: 0 0 10px; color: #3d6da5; font-size: 12px; font-weight: 700; }
-.browse-all, .back-to-topics { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e1ef; border-radius: 7px; background: #fff; color: #315d91; font: inherit; font-size: 13px; cursor: pointer; }
+.back-to-topics { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e1ef; border-radius: 7px; background: #fff; color: #315d91; font: inherit; font-size: 13px; cursor: pointer; }
 .back-to-topics { margin-top: 12px; }
-.topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.topic-card { display: flex; flex-direction: column; padding: 24px; min-width: 0; border: 1px solid #e0e8f2; border-radius: 12px; background: #f8faff; }
-.topic-number { color: #7290b5; font-size: 12px; font-weight: 700; }
-.topic-card h3 { margin: 14px 0 0; font-size: 20px; line-height: 1.5; }
-.topic-card p { margin: 12px 0 20px; color: #60718a; font-size: 13px; line-height: 1.8; word-break: keep-all; }
-.topic-companies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-.topic-companies button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #dce6f2; border-radius: 6px; background: #fff; color: #315d91; font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.topic-companies button:hover, .browse-all:hover, .back-to-topics:hover { border-color: #89acd5; background: #eef5ff; }
-.topic-companies button:focus-visible, .browse-all:focus-visible, .back-to-topics:focus-visible { outline: 2px solid #315d91; outline-offset: 3px; }
-@media (max-width: 900px) { .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .topic-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .topic-card { padding: 20px; } }
+.back-to-topics:hover { border-color: #89acd5; background: #eef5ff; }
+.industry-chips button:focus-visible, .back-to-topics:focus-visible { outline: 2px solid #315d91; outline-offset: 3px; }
 
 .results-heading,
 .result-filters {

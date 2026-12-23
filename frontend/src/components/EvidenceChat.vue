@@ -10,6 +10,8 @@ const props = defineProps({
   maxAsOf: String,
   dataVersion: String,
   companyMode: Boolean,
+  peer: Object,
+  initialYear: Number,
 })
 const emit = defineEmits(['update:asOf'])
 const chatId = useId()
@@ -39,15 +41,28 @@ let messageId = 0
 let controller
 onMounted(preloadAnalysisImages)
 const canSend = computed(() => auth.user && !running.value && consent.value && draft.value.trim().length >= 2 && selectedYears.value.length > 0 && selectedYears.value.length <= 3)
-const examples = computed(() => props.companyMode ? [
-  '연구개발비는 얼마인가요?',
-  '실제 양산은 언제 시작했나요?',
-  '최근 매출 변화는?',
-] : [
+const companyExamples = ref([])
+let exampleSequence = 0
+const examples = computed(() => props.companyMode ? companyExamples.value : [
   `${props.candidate.expansion_business}의 실제 공급·양산 근거는 무엇인가요?`,
   '계획과 실제 실행이 어떻게 다른가요?',
   '이 자료에서 확인할 수 없는 내용은 무엇인가요?',
 ])
+
+watch(() => [props.companyMode, props.candidate.company_id, props.peer?.company_id, selectedYears.value.join(','), props.asOf, props.dataVersion, auth.user?.id], async () => {
+  const current = ++exampleSequence
+  companyExamples.value = []
+  if (!props.companyMode || !auth.user || !selectedYears.value.length || selectedYears.value.length > 3) return
+  try {
+    const params = new URLSearchParams({ company_id: props.candidate.company_id, years: selectedYears.value.join(',') })
+    if (props.peer) params.set('peer_id', props.peer.company_id)
+    if (props.asOf) params.set('as_of', props.asOf)
+    const result = await authenticatedRequest(`/api/radar/company-chat/?${params}`)
+    if (current === exampleSequence) companyExamples.value = result.suggested_questions || []
+  } catch {
+    // Hide suggestions when evidence availability could not be checked.
+  }
+}, { immediate: true })
 
 function fillDraft(question) {
   draft.value = question
@@ -109,6 +124,7 @@ async function send() {
   try {
     const result = await authenticatedRequest(endpoint.value, { method: 'POST', signal: controller.signal, body: {
       company_id: props.candidate.company_id,
+      ...(props.peer ? { peer_id: props.peer.company_id } : {}),
       ...(!props.companyMode ? { case_id: props.candidate.case_id } : {}),
       years: [...selectedYears.value].sort(), as_of: props.asOf,
       question, previous_questions: previousQuestions, external_ai_consent: consent.value,
@@ -173,8 +189,8 @@ function revealSources(id) {
   if (element) { element.open = true; nextTick(() => element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }
 }
 
-watch(() => [props.candidate.company_id, props.candidate.case_id, props.dataVersion, auth.user?.id], () => {
-  selectedYears.value = years.value.slice(-3)
+watch(() => [props.candidate.company_id, props.peer?.company_id, props.candidate.case_id, props.dataVersion, auth.user?.id], () => {
+  selectedYears.value = props.initialYear && years.value.includes(props.initialYear) ? [props.initialYear] : years.value.slice(-3)
   resetConversation()
   refreshQuota()
 }, { immediate: true })
@@ -185,9 +201,25 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
 <template>
   <div class="evidence-chat">
     <header class="chat-context">
-      <slot name="scope-control">
-        <strong class="scope-control">{{ candidate.company_name }}<template v-if="!companyMode"> · {{ candidate.expansion_business }}</template></strong>
-      </slot>
+      <div class="chat-scope-summary" aria-label="현재 AI 검색 범위">
+        <div class="scope-mode-line">
+          <span class="scope-mode-badge" :class="{ comparison: peer }">{{ peer ? '두 기업 비교' : companyMode ? '단일 기업 조회' : '선택 사례 조회' }}</span>
+          <p>{{ peer ? '아래 두 기업의 공시·재무 자료를 함께 검색합니다.' : companyMode ? '아래 기업 한 곳의 공시·재무 자료를 검색합니다.' : '선택한 사례에 연결된 공시 근거를 검색합니다.' }}</p>
+        </div>
+        <div class="scope-companies" :class="{ paired: peer }">
+          <div class="scope-company">
+            <span>{{ peer ? '우리 기업 · 비교 기준' : '검색 대상 기업' }}</span>
+            <strong>{{ candidate.company_name }}</strong>
+          </div>
+          <span v-if="peer" class="scope-pair-arrow" aria-hidden="true">↔</span>
+          <div v-if="peer" class="scope-company">
+            <span>분석 대상 기업</span>
+            <strong>{{ peer.company_name }}</strong>
+          </div>
+        </div>
+        <p v-if="!companyMode" class="scope-case-name">선택 사례 · {{ candidate.expansion_business }}</p>
+      </div>
+      <slot name="scope-control" />
       <details ref="yearDetails" class="year-picker" @keydown.esc="closeYearSelector">
         <summary class="scope-control">사업연도 {{ selectedYearLabel }}</summary>
         <fieldset class="chat-years" :disabled="running">
@@ -208,11 +240,12 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
       <div class="chat-welcome">
         <span class="message-speaker">Industry Radar</span>
         <div class="message-bubble">
-          <p v-if="companyMode">안녕하세요. {{ candidate.company_name }}의 공시와 재무 자료에서 답을 찾아드려요.</p>
+          <p v-if="peer">{{ candidate.company_name }}와 {{ peer.company_name }}의 공시·재무 자료를 각각 검색해 비교해 드려요. ‘우리 기업’은 {{ candidate.company_name }}를 뜻해요. 같은 연도·회계 기준인지 확인하고, 한쪽 근거가 부족하면 구분해 알려드려요.</p>
+          <p v-else-if="companyMode">안녕하세요. {{ candidate.company_name }}의 공시와 재무 자료에서 답을 찾아드려요.</p>
           <p v-else>안녕하세요. {{ candidate.company_name }}의 ‘{{ candidate.expansion_business }}’ 공시 근거에서 답을 찾아드려요.</p>
           <dl class="chat-guide">
             <div><dt>외부 전송</dt><dd>질문, 최근 질문 최대 3개, 검색된 공시 발췌를 외부 AI에 보내요. 회원 회사 소개와 이전 AI 답변은 보내지 않아요.</dd></div>
-            <div><dt>검색 범위</dt><dd>{{ companyMode ? '수집된 공시 본문과 검증된 재무 수치를 검색해요.' : '선택한 사례에 연결된 승인 공시 발췌를 검색해요.' }}</dd></div>
+            <div><dt>검색 범위</dt><dd>{{ peer ? '선택한 연도·기준일에서 기업별 최대 5개, 총 10개 근거를 검색해요. 한쪽 자료가 없으면 전체 비교를 완료하지 않아요.' : companyMode ? '수집된 공시 본문과 검증된 재무 수치를 검색해요.' : '선택한 사례에 연결된 승인 공시 발췌를 검색해요.' }}</dd></div>
             <div><dt>답변 확인</dt><dd>답변은 공시 원문과 함께 확인해 주세요. 미래 실적이나 성공 확률은 예측하지 않아요.</dd></div>
             <div><dt>대화 보관</dt><dd>검색 범위를 바꾸거나 새로고침하면 대화가 지워져요.</dd></div>
           </dl>
@@ -233,6 +266,8 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
             <p v-else-if="message.error" role="alert" class="chat-error">{{ message.error }}</p>
             <template v-else>
               <p v-if="message.result.unknown" class="answer-label">{{ message.result.answer }}</p>
+              <p v-for="missing in message.result.missing_data || []" :key="missing" class="source-guide" role="status">{{ missing }}</p>
+              <p v-for="note in message.result.comparison_notes || []" :key="note" class="source-guide">비교 기준 안내 · {{ note }}</p>
               <div v-for="(claim, index) in message.result.claims" :key="index" class="chat-claim">
                 <p>{{ claim.statement }} <button type="button" class="citation-reference" :aria-label="`답변 근거 ${sourceNumber(message.result, claim.citation)} 확인`" @click="revealSources(message.id)">[{{ sourceNumber(message.result, claim.citation) }}]</button></p>
               </div>
@@ -240,14 +275,16 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
                 <summary>답변 근거와 공시 출처 확인 <span class="source-count">{{ sourcesFor(message.result).length }}개</span></summary>
                 <p class="source-guide">강조한 부분이 직접 근거예요. 공시 발췌와 재무 수치 요약을 구분해 표시합니다.</p>
                 <article v-for="(source, sourceIndex) in sourcesFor(message.result)" :key="source.key" class="source-card">
-                  <div class="source-title">[{{ sourceIndex + 1 }}] {{ source.proof.fiscal_year }}년 공시</div>
+                  <div class="source-title">[{{ sourceIndex + 1 }}] {{ source.proof.company_name || candidate.company_name }} · {{ source.proof.fiscal_year }}년 공시</div>
                   <p v-if="source.proof.source_kind === 'financial'" class="source-section">재무 수치 및 계산 지표 · 아래 내용은 원문 문장이 아닌 검증된 수치의 요약입니다.</p>
+                  <p v-if="source.proof.source_kind === 'operating'" class="source-section">공시 표의 검증 지표 · 원문 표에서 확인한 항목·금액·단위·산정 범위의 요약입니다.</p>
                   <p v-if="source.proof.section_path?.length" class="source-section">{{ source.proof.section_path.join(' › ') }}</p>
                   <blockquote><span v-if="source.proof.excerpt?.leading_omitted">… </span><template v-for="(segment, segmentIndex) in excerptSegments(source)" :key="segmentIndex"><mark v-if="segment.highlighted">{{ segment.text }}</mark><span v-else>{{ segment.text }}</span></template><span v-if="source.proof.excerpt?.trailing_omitted"> …</span></blockquote>
                   <a :href="source.proof.source_url" target="_blank" rel="noopener noreferrer">공시 전체 보기 ↗</a>
                 </article>
               </details>
               <p class="message-meta">관련 발췌 {{ message.result.retrieval.returned_chunks }}개 검색<span v-if="message.result.cache_hit"> · 저장된 답변</span></p>
+              <p v-for="item in message.result.retrieval.per_company || []" :key="item.company_id" class="message-meta">{{ item.company_name }}: 관련 발췌 {{ item.returned_chunks }}개</p>
               <div v-if="!running && message === messages[messages.length - 1]" class="followup-prompts">
                 <button v-if="message.result.unknown" type="button" @click="openYearSelector">검색 연도 변경</button>
                 <template v-else>
@@ -298,6 +335,19 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
   padding: clamp(12px, 2vw, 18px) var(--chat-padding);
   border-bottom: 1px solid #e2e8f1;
 }
+
+.chat-scope-summary { flex-basis: 100%; min-width: 0; }
+.scope-mode-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.scope-mode-line p, .scope-case-name { margin: 0; color: #52647b; font-size: 13px; line-height: 1.6; }
+.scope-mode-badge { padding: 4px 10px; border-radius: 6px; background: #edf1f6; color: #415471; font-size: 13px; font-weight: 700; }
+.scope-mode-badge.comparison { background: #214f88; color: white; }
+.scope-companies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.scope-companies.paired { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.scope-company { min-width: 0; padding: 12px 14px; border: 1px solid #d8e3f1; border-radius: 9px; background: #f7faff; }
+.scope-company span { display: block; margin-bottom: 5px; color: #52647b; font-size: 12px; }
+.scope-company strong { display: block; overflow-wrap: anywhere; line-height: 1.5; font-size: 15px; }
+.scope-pair-arrow { align-self: center; color: #52647b; }
+.scope-case-name { margin-top: 8px; }
 
 .scope-control,
 .chat-context :deep(.chat-scope-select) {

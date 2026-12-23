@@ -14,6 +14,8 @@ from .models import Company
 
 class PublicCompanyAPITests(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
         self.client = APIClient()
         self.company = Company.objects.create(
             corp_code='00123456', name='검증기업', stock_code='012345',

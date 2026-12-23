@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from django.test import override_settings
 from rest_framework.test import APIClient
+from companies.serializers import CompanySerializer
+from companies.services import company_queryset
 
 out = Path('data/processed/public-discovery')
 out.mkdir(parents=True, exist_ok=True)
@@ -14,13 +16,16 @@ with override_settings(ALLOWED_HOSTS=['testserver', 'localhost']):
     rows = []
     page = 1
     while True:
-        response = client.get('/api/companies/', {'page': page, 'page_size': 50})
+        response = client.get('/api/companies/', {'page': page, 'page_size': 50, 'has_reports': True})
         assert response.status_code == 200
         rows.extend(response.data['results'])
         filters = response.data['filters']
         if not response.data['next']:
             break
         page += 1
+    # Representative public catalog slice: collected companies plus uncollected
+    # records. Avoid thousands of full-catalog requests just to build fixtures.
+    rows.extend(CompanySerializer(company_queryset().filter(has_current_report=False)[:20], many=True).data)
     for query in queries:
         response = client.get('/api/companies/', {'q': query})
         assert response.status_code == 200 and response.data['count'] > 0, query

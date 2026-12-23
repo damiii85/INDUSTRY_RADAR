@@ -3,10 +3,11 @@
 import re
 import unicodedata
 
-from django.db.models import Case, Exists, OuterRef, Prefetch, Q, Value, When
+from django.db.models import Case, Count, Exists, OuterRef, Prefetch, Q, Value, When
 
 from industry_radar.models import BusinessReport, CompanySnapshot
 from .models import Company
+from .industries import DIVISIONS, UNKNOWN, industry_group
 
 INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
 
@@ -69,9 +70,38 @@ def annotated_reports():
 
 def company_queryset():
     reports = annotated_reports().filter(is_current=True, is_withdrawn=False)
-    return Company.objects.prefetch_related(Prefetch(
+    return Company.objects.annotate(
+        has_current_report=Exists(reports.filter(company_id=OuterRef('pk'))),
+        listed=Case(When(stock_code='', then=Value(False)), default=Value(True)),
+    ).prefetch_related(Prefetch(
         'businessreport_set', queryset=reports, to_attr='public_reports',
-    )).order_by('name', 'corp_code')
+    )).order_by('-has_current_report', '-listed', 'stock_code', 'name', 'corp_code')
+
+
+def discovery_filters():
+    """Aggregate stored codes only; public browsing never collects metadata."""
+    rows = company_queryset().order_by().values('industry_code').annotate(
+        company_count=Count('pk'),
+        report_company_count=Count('pk', filter=Q(has_current_report=True)),
+    )
+    groups = {}
+    total = with_reports = 0
+    for row in rows:
+        group = industry_group(row['industry_code'])
+        item = groups.setdefault(group, {
+            'value': group, 'label': DIVISIONS.get(group, '분류 미확인'),
+            'count': 0, 'report_count': 0,
+        })
+        item['count'] += row['company_count']
+        item['report_count'] += row['report_company_count']
+        total += row['company_count']
+        with_reports += row['report_company_count']
+    return {
+        'industry_groups': sorted(groups.values(), key=lambda item: (
+            item['value'] == UNKNOWN, -item['report_count'], item['value'],
+        )),
+        'summary': {'total_companies': total, 'report_companies': with_reports},
+    }
 
 
 def analysis_status(reports):
