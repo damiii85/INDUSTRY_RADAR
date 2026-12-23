@@ -1,0 +1,202 @@
+{
+  "01-discovery": {
+    "description": "업종 필터·정확한 종목코드 검색·기업 상세 이동",
+    "gif": "01-discovery.gif",
+    "mp4": "01-discovery.mp4",
+    "png": "01-discovery.png",
+    "duration_seconds": 9.26,
+    "width": 1100,
+    "height": 704,
+    "frames": 74,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 2900219,
+        "sha256": "ad5c58df680226089aa1b029e7ba2d8dd1c866446a326e07d011a21829bbae8f"
+      },
+      "mp4": {
+        "bytes": 821209,
+        "sha256": "06fb401f898f77d6ed65a45fd4ba6c0cfbb489df3dda173ad9ff316d6b29219a"
+      },
+      "png": {
+        "bytes": 88260,
+        "sha256": "8b5f7e72b262c3c9ab98fc2fc0781ebd99b4be724c4bb793eb420c5c4ca22ac5"
+      }
+    }
+  },
+  "03-account": {
+    "description": "전용 시연 계정 로그인·닉네임 변경·매그나칩 기업 등록",
+    "gif": "03-account.gif",
+    "mp4": "03-account.mp4",
+    "png": "03-account.png",
+    "duration_seconds": 12.01,
+    "width": 1100,
+    "height": 704,
+    "frames": 96,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 806468,
+        "sha256": "ea50d014d1acd337badc864d28977e8eee68a537759fc6647e5520dae9a395c1"
+      },
+      "mp4": {
+        "bytes": 222104,
+        "sha256": "98c517374feadfaa21148da6cf6021b69072552d6b18098f342e1fa12a09e328"
+      },
+      "png": {
+        "bytes": 71135,
+        "sha256": "62e1a8d4e6d94a5cfa57afc001feec1ae1646e75a1cc55bb82e5698881e7107d"
+      }
+    }
+  },
+  "04-comparison-ai": {
+    "description": "매그나칩·SK하이닉스 비교·실제 AI 전략 생성·보고서 저장",
+    "gif": "04-comparison-ai.gif",
+    "mp4": "04-comparison-ai.mp4",
+    "png": "04-comparison-ai.png",
+    "duration_seconds": 16.13,
+    "width": 1100,
+    "height": 704,
+    "frames": 129,
+    "playback_speed": 1.851,
+    "files": {
+      "gif": {
+        "bytes": 2351295,
+        "sha256": "cc982f5d573f7553592b904cca127ae4cfa03f4eba6d74c035d209216cf2d70a"
+      },
+      "mp4": {
+        "bytes": 472552,
+        "sha256": "65dc27d02768a9c9d099c8bb9e8cba9aa4db8c316281d664b326e700906d8dd1"
+      },
+      "png": {
+        "bytes": 314050,
+        "sha256": "93cd932a7cc34f312286329855a340a03a2d50545ad0dda3d487257218e79768"
+      }
+    }
+  },
+  "02-detail": {
+    "description": "삼성전자 2024년 재무 지표·승인 매출 구조·공시 근거 펼치기",
+    "gif": "02-detail.gif",
+    "mp4": "02-detail.mp4",
+    "png": "02-detail.png",
+    "duration_seconds": 15.76,
+    "width": 1100,
+    "height": 704,
+    "frames": 126,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 1475841,
+        "sha256": "87820059dbc9d72836f8babfc7e88768f34096b3555dc2716a877f39b7f11ade"
+      },
+      "mp4": {
+        "bytes": 339648,
+        "sha256": "33c143df324be27704480bbf912939f8ac2e7933f9cc528ea56256bcd330f958"
+      },
+      "png": {
+        "bytes": 74062,
+        "sha256": "ca02851c0636dadf7f10f728567734421857881d2c117dbf11f904a3a9d71545"
+      }
+    }
+  },
+  "05-rag": {
+    "description": "2025년 두 기업 연구개발비 질문·답변·공시 출처 확인",
+    "gif": "05-rag.gif",
+    "mp4": "05-rag.mp4",
+    "png": "05-rag.png",
+    "duration_seconds": 13.88,
+    "width": 1100,
+    "height": 704,
+    "frames": 111,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 1988722,
+        "sha256": "2e04335476706e4aacd67302545ee3d6d753c3ad0b74f9769ef0f73621423bce"
+      },
+      "mp4": {
+        "bytes": 413624,
+        "sha256": "a4a1b59cb1384b37222a192a0ec3fe6150d072cb2f0263710f2801f77c84ab33"
+      },
+      "png": {
+        "bytes": 99961,
+        "sha256": "ace126118b0176fb3b13008812a3a13c0232578b3488a0f2e9eada1a1b9af449"
+      }
+    }
+  },
+  "06-community": {
+    "description": "로컬 시연 게시글·댓글 작성·좋아요·스크랩",
+    "gif": "06-community.gif",
+    "mp4": "06-community.mp4",
+    "png": "06-community.png",
+    "duration_seconds": 15.38,
+    "width": 1100,
+    "height": 704,
+    "frames": 123,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 576498,
+        "sha256": "dc18c8c566ec176a248422db24fd37aefbdb576a1ba81e39e93751d5a5858360"
+      },
+      "mp4": {
+        "bytes": 112126,
+        "sha256": "b72b344f313e3650db694ba5b080d1e2ad6c42a9f48d0c0229bda759761d903e"
+      },
+      "png": {
+        "bytes": 36856,
+        "sha256": "31942a123e9968d2f3ee731a818e21be031bed1f2864d1be9287d9e11ce48587"
+      }
+    }
+  },
+  "07-saved-report": {
+    "description": "마이페이지의 저장 비교 보고서·AI 전략 재조회",
+    "gif": "07-saved-report.gif",
+    "mp4": "07-saved-report.mp4",
+    "png": "07-saved-report.png",
+    "duration_seconds": 9.38,
+    "width": 1100,
+    "height": 704,
+    "frames": 75,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 1262423,
+        "sha256": "8ae0ddb920b5bbaf54fa409f858c2c2749a97044b207abc207801310b217e53a"
+      },
+      "mp4": {
+        "bytes": 381576,
+        "sha256": "c8c19482a74f0d547bb0432db6673810ad8161c9b5498cf67c8e0feb7caab9d8"
+      },
+      "png": {
+        "bytes": 200533,
+        "sha256": "ad6bb395a037d73e7192325209f69ec4ca4008de3c6d2aa45824967480ccd1fc"
+      }
+    }
+  },
+  "08-signup-consent": {
+    "description": "일반 회원가입·한 줄 필수 동의·상세 안내 펼치기·가입 완료",
+    "gif": "08-signup-consent.gif",
+    "mp4": "08-signup-consent.mp4",
+    "png": "08-signup-consent.png",
+    "duration_seconds": 10.01,
+    "width": 1100,
+    "height": 704,
+    "frames": 80,
+    "playback_speed": 1.0,
+    "files": {
+      "gif": {
+        "bytes": 779229,
+        "sha256": "22791f5046623e4fc00332b76ba88abd200d353a3a337656b851411390f22bf6"
+      },
+      "mp4": {
+        "bytes": 127058,
+        "sha256": "a3ea71bca1debd93fea3d2b719f307b23bb2a7b75a8c88966bc18811e6deb1dd"
+      },
+      "png": {
+        "bytes": 380069,
+        "sha256": "3c79f0733903242d0b3b028bff49504c3ea8a27a8b2d651efc52dfa82101df7d"
+      }
+    }
+  }
+}
