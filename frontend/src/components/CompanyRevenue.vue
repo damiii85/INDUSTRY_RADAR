@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRequest } from '../api'
 import { formatDisclosureNumber as number } from '../utils/disclosureNumbers'
+import CompanyPerformance from './CompanyPerformance.vue'
 const props = defineProps({
   companyId: { type: Number, required: true },
   reportUrl: { type: String, default: '' },
@@ -75,10 +76,12 @@ onBeforeUnmount(() => { ++requestId; controller?.abort() })
     <p v-else-if="loading" role="status">등록된 매출 자료를 확인하고 있어요.</p>
     <div v-else-if="data && !data.results.length" class="empty-revenue">
       <span class="availability">사업별 매출 자료 미등록</span>
-      <h3>아직 공개할 수 있는 사업별 매출 자료가 없어요.</h3>
+      <h3>회사 전체 실적부터 살펴보세요</h3>
       <p>매출이 0원이라는 뜻은 아니에요. 이 기업의 사업·제품별 매출 수치가 검증되어 등록되면 이곳에 표시됩니다.</p>
       <p class="note">수집된 사업보고서와 공개 승인된 매출 자료는 별도예요. 회사 전체 매출만으로 개별 신사업의 실적을 판단하지 않습니다.</p>
       <a v-if="reportUrl" :href="reportUrl" target="_blank" rel="noopener noreferrer">{{ reportYear ? `${reportYear}년 ` : '' }}사업보고서에서 직접 확인하기 ↗</a>
+      <p>아래는 회사 전체 실적이며 사업·제품별 매출 구성과는 구분됩니다.</p>
+      <CompanyPerformance :company-id="companyId" :year="reportYear" />
     </div>
     <template v-else-if="data">
       <div v-if="rows.length" class="available-revenue" role="status">

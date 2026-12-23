@@ -1,13 +1,31 @@
+
 # API-only image for EC2 when Vercel serves the frontend.
 FROM python:3.12-slim-bookworm
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DJANGO_SETTINGS_MODULE=config.settings_deploy
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DJANGO_SETTINGS_MODULE=config.settings_deploy
+
 WORKDIR /app
+
 COPY requirements.txt ./
 COPY deploy/requirements.txt deploy/requirements.txt
+
 RUN pip install --no-cache-dir -r deploy/requirements.txt
-COPY backend/ backend/
-COPY deploy/start.py deploy/start.py
-RUN useradd --uid 10001 --create-home radar && mkdir staticfiles
+
+RUN useradd --uid 10001 --create-home radar
+
+COPY --chown=radar:radar backend/ backend/
+COPY --chown=radar:radar docs/data/operating_facts_2025.json docs/data/operating_facts_2025.json
+COPY --chown=radar:radar deploy/start.py deploy/start.py
+
+RUN chmod -R u+rX /app/backend /app/docs /app/deploy \
+    && chmod 755 /app /app/docs /app/docs/data /app/deploy \
+    && mkdir -p /app/staticfiles \
+    && chown radar:radar /app/staticfiles
+
 USER radar
+
 EXPOSE 10000
+
 CMD ["python", "deploy/start.py"]

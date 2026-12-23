@@ -11,7 +11,8 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from industry_radar.parsing import PARSER_VERSION, parse_report
+from industry_radar.models import BusinessReport
+from industry_radar.parsing import LEGACY_PARSER_VERSION, PARSER_VERSION, parse_report
 from industry_radar.services import DartClient, DartError, collect_annual_report
 
 
@@ -93,6 +94,10 @@ class Command(BaseCommand):
         parser.add_argument('--manifest', required=True)
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--limit', type=int, default=600)
+        parser.add_argument('--skip-existing', action='store_true',
+                            help='이미 수집한 현재 보고서는 API 재조회 없이 보존합니다. 최신 정정 확인용이 아닙니다.')
+        parser.add_argument('--legacy-encoding-fallback', action='store_true',
+                            help='UTF-8 인코딩 거부에 한해 기존 CP949 파서로 별도 버전 저장합니다.')
 
     def handle(self, *args, **options):
         try:
@@ -120,11 +125,14 @@ class Command(BaseCommand):
         try:
             descriptor.write(str(os.getpid()))
             descriptor.close()
-            self.run_batch(plan, folder, key, options['limit'])
+            self.run_batch(plan, folder, key, options['limit'],
+                           skip_existing=options['skip_existing'],
+                           legacy_encoding_fallback=options['legacy_encoding_fallback'])
         finally:
             lock.unlink(missing_ok=True)
 
-    def run_batch(self, plan, folder, key, limit):
+    def run_batch(self, plan, folder, key, limit, *, skip_existing=False,
+                  legacy_encoding_fallback=False):
         path = folder/'progress.json'
         progress = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         processed = 0
@@ -133,13 +141,23 @@ class Command(BaseCommand):
             adapter = CachedProfileClient(client)
             for year in plan['years']:
                 row_key = f"{company['corp_code']}:{year}"
-                if progress.get(row_key, {}).get('status') in ('parsed', 'missing', 'failed'):
+                if progress.get(row_key, {}).get('status') in ('parsed', 'missing', 'failed', 'existing'):
                     continue
                 if processed >= limit:
                     return
                 started = time.monotonic()
                 row = dict(company=company['name'], corp_code=company['corp_code'],
                            stock_code=company['stock_code'], year=year)
+                if skip_existing:
+                    existing = BusinessReport.objects.filter(
+                        company__corp_code=company['corp_code'], fiscal_year=year,
+                        report_type='A001', is_current=True, is_withdrawn=False,
+                    ).first()
+                    if existing:
+                        progress[row_key] = {**row, 'status': 'existing',
+                                             'receipt': existing.rcept_no}
+                        write_json(path, progress)
+                        continue
                 stop = None
                 try:
                     # Do not count multiple corrections as additional annual reports.
@@ -147,9 +165,17 @@ class Command(BaseCommand):
                         year, f'{year}0101', plan['as_of'])
                     row.update(receipt=report.rcept_no, raw_sha256=report.raw_sha256,
                                source_url=report.source_url)
-                    blocks, _ = parse_report(report.rcept_no)
+                    parser_version = PARSER_VERSION
+                    try:
+                        blocks, _ = parse_report(report.rcept_no)
+                    except DartError as error:
+                        if not legacy_encoding_fallback or str(error) != 'PARSER_UNSUPPORTED_ENCODING':
+                            raise
+                        row['initial_parser_error'] = str(error)
+                        blocks, _ = parse_report(report.rcept_no, legacy_encoding=True)
+                        parser_version = LEGACY_PARSER_VERSION
                     row.update(status='parsed', receipt=report.rcept_no, created=created,
-                        raw_sha256=report.raw_sha256, parser_version=PARSER_VERSION,
+                        raw_sha256=report.raw_sha256, parser_version=parser_version,
                         blocks=len(blocks), ready=sum(b['review_state']=='ready' for b in blocks),
                         ready_paragraphs=sum(b['review_state']=='ready' and b['kind']=='paragraph'
                                              for b in blocks),
@@ -176,4 +202,5 @@ class Command(BaseCommand):
         values = list(progress.values())
         self.stdout.write(json.dumps(dict(manifest=str(path),
             parsed=sum(r['status']=='parsed' for r in values),
+            existing=sum(r['status']=='existing' for r in values),
             missing=sum(r['status']=='missing' for r in values), ai_calls=0, approved=0)))

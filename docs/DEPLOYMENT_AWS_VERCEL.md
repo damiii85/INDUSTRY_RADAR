@@ -1,5 +1,13 @@
 # Vercel 프론트 + AWS EC2 API·Docker DB
 
+## UI·AI 통합 배포 준비 (2026-12-22)
+
+`fix/release-ui-ai-integration`은 master `2ee153a`의 채팅·팝업 UI와 develop `1c0dbe4`의 AI 인용 검증·명시적 재실행을 통합한다. 충돌한 EvidenceChat, RagChatPanel, MyPage는 master의 UI와 동작을 유지한다. 비교 화면에는 재실행 상태·확인 동작을 추가한다. 운영 배포 완료 기록은 아니다.
+
+API Dockerfile에 `docs/data/operating_facts_2025.json`을 포함하고 `.dockerignore`에서는 이 공개 파일만 예외로 허용한다. 지표 수집 명령은 원문·해시·표 셀 검사를 그대로 수행하며 이미지 빌드나 시작 시 자동으로 실행하지 않는다. DB 스키마 변경은 없다.
+
+사용자가 운영 서버에서 연결 재무 551건·별도 재무 554건을 신규 저장했고, 운영 지표는 22개를 검증해 기존 9개에 13개를 추가했다. 재배포 직전에 이 보강 데이터를 포함한 새 백업을 생성한다. 기존 `industry-radar-deploy` 프로젝트와 DB 볼륨, `shared/production.env`, 공시 원문 마운트를 유지하고 웹 이미지와 프론트를 함께 갱신한다. 컨테이너 `/tmp`의 임시 지표 파일은 영구 저장 경로가 아니므로 새 이미지에는 위 공개 파일을 포함한다.
+
 ## AI 전략 추천 409 확인 (2026-12-22)
 
 `이 분석의 실행 기록을 확인해 주세요.`와 409 `strategy_request_incomplete`는 같은 조건의 과거 미완료 기록에 대한 재호출 차단이다. 코드가 빠졌다는 의미가 아니며 최초 실패 원인은 해당 `AIUsageEvent.safe_error_code`로 확인해야 한다. 로컬 .env와 운영 shared/production.env는 독립적이다.
