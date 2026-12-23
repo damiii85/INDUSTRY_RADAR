@@ -13,7 +13,7 @@ from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
 from .models import BusinessReport, ReportOperatingFact, SourceBlock
-from .parsing import PARSER_VERSION, tag, text_of
+from .parsing import PARSER_VERSION, legacy_xml_bytes, tag, text_of
 from .services import DartError, validate_archive
 
 
@@ -38,7 +38,8 @@ class OperatingReport(StrictSerializer):
 def original_element(archive, block, element_type):
     locator = block.source_locator
     try:
-        original = archive.read(locator['member']).decode('utf-8-sig')
+        content = archive.read(locator['member'])
+        _, _, original = legacy_xml_bytes(content)
         offset = locator['line'] - 1
     except (KeyError, UnicodeDecodeError, TypeError):
         raise DartError('OPERATING_SOURCE_LOCATOR') from None
@@ -71,7 +72,7 @@ def prepare_facts(payload):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     report = BusinessReport.objects.filter(
-        rcept_no=data['receipt'], fiscal_year=data['fiscal_year'], report_type='A001',
+        rcept_no=data['receipt'], fiscal_year=data['fiscal_year'], report_type__in=['A001', 'AUDIT'],
         is_current=True, is_withdrawn=False,
     ).first()
     if report is None:
@@ -96,10 +97,12 @@ def prepare_facts(payload):
     with ZipFile(io.BytesIO(raw)) as archive:
         for item in data['facts']:
             block = blocks.get(item['block_key'])
-            if not block or block.kind != 'table' or not any(
+            audit_income = bool(report.report_type == 'AUDIT' and block
+                                and block.section_path == ['감사보고서', '손익계산서'])
+            if not block or block.kind != 'table' or (not any(
                 '연구개발활동' in section or '원재료 및 생산설비' in section
                 for section in block.section_path
-            ):
+            ) and not audit_income):
                 raise DartError('OPERATING_TABLE_NOT_FOUND')
             if block.pk not in parsed:
                 element = original_element(archive, block, 'TABLE')
@@ -158,6 +161,15 @@ def report_operations(report):
         except (IndexError, KeyError, TypeError):
             continue
         if value != fact.reported_value:
+            continue
+        if fact.unit_block:
+            if (fact.unit_block.section_path != fact.block.section_path
+                    or fact.unit_block.order != fact.block.order - 1
+                    or not fact.unit or not re.search(
+                        rf'단위\s*:\s*{re.escape(fact.unit)}(?:\s|[,)]|$)', fact.unit_block.text,
+                    )):
+                continue
+        elif fact.unit and (fact.unit != '%' or not value.endswith('%')):
             continue
         operations.append({
             'key': fact.pk, 'label': fact.label, 'value': value, 'unit': fact.unit,

@@ -3,10 +3,12 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { auth, authenticatedRequest } from '../auth'
 import EvidenceChat from './EvidenceChat.vue'
 
-const props = defineProps({ companyId: Number, initialCaseId: Number })
+const props = defineProps({ companyId: Number, peerId: Number, initialCaseId: Number, initialAsOf: String, initialYear: Number })
 const titleId = useId()
 const cases = ref([])
 const company = ref(null)
+const peer = ref(null)
+const scopeNotice = ref('')
 const selectedId = ref(null)
 const asOf = ref('')
 const today = ref('')
@@ -20,17 +22,26 @@ async function loadCases() {
   const current = ++generation
   cases.value = []
   company.value = null
+  peer.value = null
+  scopeNotice.value = ''
   selectedId.value = null
   error.value = ''
   if (!owner) { loading.value = false; return }
   loading.value = true
   try {
-    const status = await authenticatedRequest(props.companyId ? `/api/radar/company-chat/?company_id=${props.companyId}` : '/api/radar/chat/')
+    const params = new URLSearchParams({ company_id: props.companyId })
+    if (props.peerId) params.set('peer_id', props.peerId)
+    const status = await authenticatedRequest(props.companyId ? `/api/radar/company-chat/?${params}` : '/api/radar/chat/')
     if (current !== generation || owner !== auth.user?.id) return
+    if (props.peerId && (status.company?.company_id !== props.companyId || status.peer?.company_id !== props.peerId)) {
+      throw new Error('선택한 두 기업의 검색 범위를 확인하지 못했습니다. 다시 불러와 주세요.')
+    }
     cases.value = (status.cases || []).filter(item => !props.companyId || item.company_id === props.companyId)
     company.value = status.company || null
+    peer.value = status.peer || null
+    scopeNotice.value = status.scope_notice || ''
     today.value = status.today
-    asOf.value = status.today
+    asOf.value = props.initialAsOf || status.today
     selectedId.value = cases.value.find(item => item.case_id === props.initialCaseId)?.case_id
       ?? cases.value.find(item => item.company_id === props.companyId)?.case_id ?? null
   } catch (failure) {
@@ -38,21 +49,22 @@ async function loadCases() {
   } finally { if (current === generation) loading.value = false }
 }
 
-watch(() => [auth.user?.id, props.companyId], loadCases, { immediate: true })
+watch(() => [auth.user?.id, props.companyId, props.peerId, props.initialAsOf, props.initialYear], loadCases, { immediate: true })
 watch(() => props.initialCaseId, (id) => { if (cases.value.some(item => item.case_id === id)) selectedId.value = id })
 onBeforeUnmount(() => { ++generation })
 </script>
 
 <template>
   <section id="rag-chat" class="rag-chat-panel" :aria-labelledby="titleId">
-    <h2 :id="titleId">공시 근거 AI 채팅</h2>
+    <h2 :id="titleId">{{ peer ? '두 기업 비교 · 공시 근거 AI 채팅' : company ? '단일 기업 조회 · 공시 근거 AI 채팅' : '공시 근거 AI 채팅' }}</h2>
+    <p v-if="scopeNotice" role="status">{{ scopeNotice }}</p>
     <div v-if="$slots['scope-control'] && (!selected || !asOf)" class="fallback-scope"><slot name="scope-control" /></div>
     <p v-if="!auth.ready" role="status">로그인 상태를 확인하고 있습니다.</p>
     <p v-else-if="!auth.user"><a href="/login">로그인</a> 후 근거 채팅을 이용할 수 있습니다.</p>
     <p v-if="loading" role="status">검색 가능한 승인 자료를 불러오고 있습니다.</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" @click="loadCases">다시 불러오기</button></p>
     <template v-if="auth.user && !loading && !error">
-      <EvidenceChat v-if="selected && asOf" :key="selected.case_id || selected.company_id" v-model:as-of="asOf" :candidate="selected" :max-as-of="today" :company-mode="Boolean(companyId)">
+      <EvidenceChat v-if="selected && asOf" :key="`${selected.case_id || selected.company_id}:${peer?.company_id || ''}:${initialYear || ''}`" v-model:as-of="asOf" :candidate="selected" :peer="peer" :initial-year="initialYear" :max-as-of="today" :company-mode="Boolean(companyId)">
         <template v-if="$slots['scope-control'] || cases.length" #scope-control>
           <slot name="scope-control">
             <select v-model="selectedId" class="chat-scope-select" aria-label="검색할 기업·사례">

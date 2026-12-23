@@ -13,6 +13,8 @@ const props = defineProps({
 })
 
 const company = ref(null)
+const comparisonChatScope = ref(null)
+watch(() => props.companyId, () => { comparisonChatScope.value = null })
 const companyMark = computed(() => {
   const name = company.value?.name.replace(/^\s*(?:\(주\)|㈜|주식회사)\s*/, '').trim() || ''
   return Array.from(name.match(/[\p{L}\p{N}]/gu) || []).slice(0, 2).join('').toUpperCase() || '▥'
@@ -180,8 +182,8 @@ onBeforeUnmount(() => controller?.abort())
         <CompanyResearchEvidence :company-id="companyId" />
       </div>
       <section v-show="activeTab === 'comparison'" id="report-panel-comparison" class="comparison-section" role="tabpanel" aria-labelledby="report-tab-comparison" tabindex="0">
-        <CompanyComparePage :key="companyId" :initial-peer-id="companyId" embedded />
-        <RagChatPanel :company-id="companyId" />
+        <CompanyComparePage :key="companyId" :initial-peer-id="companyId" embedded @scope-change="comparisonChatScope = $event" />
+        <RagChatPanel :company-id="comparisonChatScope?.companyId || companyId" :peer-id="comparisonChatScope?.peerId" :initial-as-of="comparisonChatScope?.asOf" :initial-year="comparisonChatScope?.year" />
       </section>
     </template>
 

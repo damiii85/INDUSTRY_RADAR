@@ -27,7 +27,7 @@
 
 | 메서드·경로 | 계약 |
 |---|---|
-| GET `/api/companies/` | 기업명·한글 초성·종목코드·DART 고유번호 검색. `supported_only`, `has_reports`, `industry`, `year`, 페이지 조건. 응답에 `filters` 포함 |
+| GET `/api/companies/` | 빈 검색어로 전체 원장 탐색, 기업명·초성·코드 검색. `supported_only`, `has_reports`, `industry`, `industry_group`, `year`, `ordering`, 페이지 조건. 응답에 `filters` 포함 |
 | GET `/api/companies/suggestions/` | `q` 자동완성 후보 최대 6건 |
 | GET `/api/companies/{id}/` | 기업 정보, 수집·분석 가능 연도, 공개 기업 개황 |
 | GET `/api/companies/{id}/reports/` | 선택 기업의 공개 보고서 메타데이터·사업개요 발췌. `year`, `as_of`, `include_versions`, 페이지 조건 |
@@ -36,9 +36,21 @@
 | GET `/api/companies/{id}/research-evidence/` | 수집된 기업 특허 후보·전국 산업 참고 지표 |
 | GET `/api/companies/compare/` | `company_id`, `peer_id`, 선택 `year`, `scope`, `as_of`. 두 기업의 공시·재무·사업 근거와 비교 버전 반환 |
 
+2026-12-23 기업 탐색: 검색어가 없으면 `ordering=reports_first`가 기본이며 현재 유효·비철회 보고서 보유 → 종목코드 보유 → 종목코드·기업명·고유번호 순으로 표시한다. `ordering=name`은 명시적 기업명순이고, 검색어가 있으면 기존 검색 일치 순위를 유지한다. `industry_group=30`은 DART 코드의 지원되는 2자리 상위 분류로 찾고 `unknown`은 미확인 코드를 포함한다. 원문 코드·기존 팀 분류는 수정하지 않는다.
+
+기업 응답에 `industry_group`, `industry_name`을 추가했다. `filters.industry_groups`는 `value/label/count/report_count`, `filters.summary`는 `total_companies/report_companies`를 반환한다. 이 집계는 검색 조건과 무관한 전체 저장 원장 기준이며 페이지의 `count`와 구분한다. 기존 `filters.industries`, `filters.years`는 유지한다. 상세 설계와 수집 기록은 [기업 탐색 개선](COMPANY_DISCOVERY.md)을 참고한다.
+
 비교는 같은 사업연도와 유효한 재무 작성 기준을 확인한다. 회계기준·통화·기간 비교 조건이 맞지 않으면 차이 계산을 보류한다. 사업 유사도는 호환되는 승인 벡터가 있을 때 계산하며, 수치가 부족하면 화면에 자료 부족 상태를 표시한다. 사업보고서 대신 감사보고서가 있는 기업도 수집 데이터에 따라 비교할 수 있다.
 
 ## 회원 회사 정보 기반 AI API 설계
+
+2026-12-23 연구개발비 연결: RAG가 검증된 `ReportOperatingFact`를 `source_kind=operating`으로 검색한다. 인용은 `source_id=operating:<id>`, `source_block_id=null`, `metric_label`, `metric_scope`, 실제 공시 URL을 포함한다. 연구개발비 질문은 해당 지표를 우선하고 양쪽 근거가 있을 때 비교 예시를 제공한다. `comparison_notes`는 공시 지표명·산정 범위 차이에 따른 서버 안내다. 매그나칩의 경상연구개발비(별도)와 SK하이닉스의 연구개발비용 합계(연결)를 같은 지표로 간주하지 않으며, 정책 안내를 공시 원문 인용에 섞지 않는다.
+
+2026-12-23 두 기업 RAG: 기업 비교 화면은 `company_id`(우리 기업/비교 기준), `peer_id`(분석 대상)를 함께 보낸다. 기업 상세에서 `peer_id`를 생략하면 서버가 로그인 회원의 `AccountProfile.analysis_company`를 조회하여 등록 기업을 왼쪽, 상세 기업을 오른쪽으로 연결한다. 등록 기업이 없거나 같은 기업이면 단일 검색을 유지하고 GET의 `comparison: false`, `scope_notice`로 안내한다. 직접 입력 회사 소개는 공시 근거로 사용하지 않는다.
+
+GET은 `comparison`, `peer`, `scope_notice`, 양쪽 수집 연도의 합집합인 `company.years`를 추가로 반환한다. `years`를 지정한 예시 질문은 양쪽에 필요한 근거가 있을 때만 표시한다. POST는 양쪽에 동일한 `years`, `as_of`를 적용해 기업별 최대 5개씩 총 10개를 검색한다. 응답 인용에는 `company_id`, `company_name`, 비교 시 `company_role`을 보강한다. `comparison_status`는 `both_grounded`(양쪽 인용 존재), `partial`(한쪽만 인용), `unavailable`(직접 답할 인용 없음)이며 `missing_data`에 부족한 기업을 명시한다. `both_grounded`가 수치의 직접 비교 가능성이나 의미적 정확성 보장을 뜻하지는 않는다. 서로 다른 연도·연결/별도·통화·기간을 임의로 맞추지 않으며, 채팅에서 양쪽 수치를 새로 빼거나 배수를 계산하지 않는다. 차이 계산은 기존 정형 기업 비교 API에서 조건을 검증한 결과를 사용한다.
+
+2026-12-23 예시 질문: `GET /api/radar/company-chat/`에 `company_id`, 선택 `years=2024,2025`와 `as_of=2026-12-23`을 보내면 `suggested_questions`를 함께 반환한다. 선택 범위의 실제 검색 근거를 검사하며 AI 호출은 없다. 검증 재무에 매출액·증가율이 있을 때만 해당 질문을, 검색된 사업개요 문단이 있을 때만 사업 질문을 표시한다. 자료가 없거나 범위를 지정하지 않으면 빈 배열이다. 기본 연구개발비·양산 질문은 제거했고 자유 질문 입력은 유지한다. 예시가 있다는 사실은 생성 답변의 의미 정확성을 보장하지 않는다.
 
 | 메서드·경로 | 계약 |
 |---|---|
@@ -56,7 +68,7 @@
 
 | 메서드·경로 | 회원 계약 |
 |---|---|
-| GET, POST `/api/radar/company-chat/` | GET은 `company_id`의 검색 가능 연도 조회. POST는 선택 기업의 사업·감사보고서와 검증 재무 지표를 검색 |
+| GET, POST `/api/radar/company-chat/` | `company_id`, 선택 `peer_id`. 두 기업 공시·재무 검색, 기업별 인용과 근거 부족 상태 반환. 등록 기업 자동 연결 지원 |
 | GET, POST `/api/radar/chat/` | GET은 이용 가능한 승인 사례 조회. POST는 지정한 `case_id`의 승인 공시 발췌를 검색 |
 
 POST는 공통으로 `company_id`, `years`, `question`, `external_ai_consent: true`를 받는다. 기준일 `as_of`는 생략 시 오늘(KST)이다. 이어지는 질문은 `previous_questions`를 최대 3개 보낼 수 있다. 검색 결과에 답변할 근거가 부족하면 `unknown`을 반환한다. 응답의 `claims`와 `citations`로 답변과 근거를 연결한다. [RAG 구현](RAG_IMPLEMENTATION.md)

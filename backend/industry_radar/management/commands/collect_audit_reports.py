@@ -26,9 +26,27 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--corp-code', required=True)
+        parser.add_argument('--research-from-stored', action='store_true',
+                            help='기존 감사보고서 ZIP에서 경상연구개발비만 검증합니다. 외부 API를 호출하지 않습니다.')
+        parser.add_argument('--apply', action='store_true', help='검증된 연구개발비와 표 출처를 추가 저장합니다.')
 
     def handle(self, *args, **options):
         company = Company.objects.get(corp_code=options['corp_code'])
+        if options['research_from_stored']:
+            from industry_radar.audit_operating import audit_research_source, save_audit_research
+            reports = BusinessReport.objects.filter(
+                company=company, report_type='AUDIT', is_current=True, is_withdrawn=False,
+            ).select_related('company').order_by('fiscal_year')
+            for report in reports:
+                try:
+                    blocks, manifest = audit_research_source(report)
+                    created = save_audit_research(report, blocks, manifest) if options['apply'] else 0
+                except DartError as error:
+                    raise CommandError(str(error)) from None
+                self.stdout.write(json.dumps({'receipt': report.rcept_no, 'year': report.fiscal_year,
+                                               'checked': 1, 'created': created,
+                                               'saved': options['apply']}, ensure_ascii=False))
+            return
         client = DartClient(os.environ['DART_API_KEY'])
         data = client.get('list.json', {
             'corp_code': company.corp_code, 'bgn_de': '20210101',

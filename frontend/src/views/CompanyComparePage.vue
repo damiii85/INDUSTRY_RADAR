@@ -12,6 +12,7 @@ import { preloadAnalysisImages } from '../components/analysisLoadingSteps'
 import { createMinimumDisplay } from '../utils/minimumDisplay'
 
 const props = defineProps({ initialPeerId: Number, embedded: Boolean, savedReportId: Number })
+const emit = defineEmits(['scope-change'])
 
 const company = ref(null)
 const peer = ref(null)
@@ -27,7 +28,6 @@ const savingReport = ref(false)
 const reportSaved = ref(false)
 const reportError = ref('')
 const chat = ref(null)
-const ragTarget = ref('company')
 const strategy = ref(null)
 const strategyError = ref('')
 const strategyErrorCode = ref('')
@@ -45,6 +45,20 @@ let comparisonController
 const prefillController = new AbortController()
 const duplicate = computed(() => company.value && company.value.id === peer.value?.id)
 const canCompare = computed(() => company.value && peer.value && !duplicate.value)
+const chatScope = computed(() => {
+  if (props.savedReportId) {
+    const saved = result.value
+    return saved ? { companyId: saved.company.id, peerId: saved.peer.id,
+      asOf: saved.as_of, year: saved.fiscal_year } : null
+  }
+  if (!canCompare.value) return null
+  return {
+    companyId: company.value.id, peerId: peer.value.id,
+    asOf: result.value?.as_of,
+    year: result.value?.fiscal_year || Number(year.value) || undefined,
+  }
+})
+watch(chatScope, value => emit('scope-change', value), { immediate: true })
 const canRunStrategy = computed(() => Boolean(result.value?.company.report && result.value?.peer.report))
 const canSaveReport = computed(() => Boolean(
   auth.user && result.value?.comparison_version && strategy.value?.strategy_id &&
@@ -493,20 +507,13 @@ async function ask(change) {
           <DartComparisonEvidence :company="result.peer" :read-only="!!savedReportId" @ask="ask" />
         </div>
       </section>
-      <RagChatPanel v-if="!embedded" :company-id="result[ragTarget].id">
-        <template #scope-control>
-          <select v-model="ragTarget" class="chat-scope-select" aria-label="공시에서 질문할 기업">
-            <option value="company">{{ result.company.name }}</option>
-            <option value="peer">{{ result.peer.name }}</option>
-          </select>
-        </template>
-      </RagChatPanel>
       <section v-if="chat" class="result-card" aria-labelledby="comparison-chat-title">
         <h2 id="comparison-chat-title" ref="chatHeading" tabindex="-1">{{ chat.title }} 공시 질의</h2>
         <EvidenceChat v-if="auth.user" :candidate="chat" :as-of="result.as_of" :data-version="String(chat.observation_id)" />
         <p v-else><a href="/login">로그인</a>하면 이 사례의 공시 근거에 질문할 수 있어요.</p>
       </section>
     </template>
+    <RagChatPanel v-if="!embedded && chatScope" :company-id="chatScope.companyId" :peer-id="chatScope.peerId" :initial-as-of="chatScope.asOf" :initial-year="chatScope.year" />
   </div>
 </template>
 
