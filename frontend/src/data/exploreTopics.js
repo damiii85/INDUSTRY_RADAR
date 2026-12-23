@@ -2,7 +2,7 @@
 // Query terms use company names already present in the collected public catalog.
 export const exploreTopics = [
   { title: '반도체·전자', description: '제품 구성과 고객·공급 근거를 살펴보세요.', companies: [
-    { label: '삼성전자', query: '삼성전자' }, { label: 'SK하이닉스', query: '하이닉스' },
+    { label: '삼성전자', query: '삼성전자' }, { label: 'SK하이닉스', query: '000660' },
   ] },
   { title: '배터리·소재', description: '소재와 제품의 사업화·매출 근거를 확인해 보세요.', companies: [
     { label: '삼성SDI', query: '삼성SDI' }, { label: '롯데에너지머티리얼즈', query: '롯데에너지머티리얼즈' },

@@ -29,6 +29,8 @@ def respond(route):
     status = 200
     if url.path == '/api/accounts/csrf/':
         data = {'csrf_token': 'test-only'}
+    elif url.path == '/api/accounts/session-status/':
+        data = {'has_refresh_cookie': False}
     elif url.path == '/api/accounts/token/refresh/':
         status, data = 401, {'error': {'message': '로그인이 필요합니다.'}}
     elif url.path == '/api/companies/':
@@ -42,11 +44,19 @@ def respond(route):
             rows = [r for r in rows if q in r['name'].lower() or q in r['stock_code'].lower() or q == r['corp_code']]
         if params.get('industry'):
             rows = [r for r in rows if params['industry'] in (r['industry_category'], r['industry_code'])]
+        if params.get('industry_group'):
+            rows = [r for r in rows if r['industry_group'] == params['industry_group']]
+        if params.get('has_reports') == 'true':
+            rows = [r for r in rows if r['collected_years']]
         if params.get('year'):
             rows = [r for r in rows if int(params['year']) in r['collected_years']]
+        if params.get('ordering') == 'name':
+            rows = sorted(rows, key=lambda r: (r['name'], r['corp_code']))
         page = int(params.get('page', 1))
         size = int(params.get('page_size', 20))
         data = {'count': len(rows), 'results': rows[(page - 1) * size:page * size], 'filters': fixtures['filters']}
+    elif url.path == '/api/companies/suggestions/':
+        data = {'results': []}
     elif url.path.startswith('/api/companies/'):
         parts = url.path.strip('/').split('/')
         others = {**fixtures['historical'], **fixtures.get('research_only', {})}
@@ -75,14 +85,14 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=str(OUT / f'home-{width}.png'), full_page=True)
         page.locator('.primary-link').click()
-        page.locator('.topic-card').first.wait_for()
-        assert page.locator('.topic-card').count() == 6
-        assert page.locator('.topic-companies button').count() == 12
+        page.locator('tbody tr').first.wait_for()
+        assert page.locator('.industry-chips button').count() >= 2
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=str(OUT / f'discovery-{width}.png'), full_page=True)
         page.locator('.search-guide summary').click()
         assert page.locator('#search-guide-description').is_visible()
-        page.get_by_role('button', name='현대자동차', exact=False).click()
+        page.get_by_role('combobox', name='기업명 또는 종목코드').fill('현대자동차')
+        page.get_by_role('button', name='검색', exact=True).click()
         page.locator('.company-name').first.wait_for()
         assert page.locator('input[type="search"]').input_value() == '현대자동차'
         assert page.locator('tbody tr').count() >= 1
@@ -96,7 +106,6 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.locator('.report-panel').first.screenshot(path=str(OUT / f'guest-report-{width}.png'))
         page.goto(BASE + '/companies')
-        page.get_by_role('button', name='수집된 전체 기업 보기', exact=False).click()
         page.locator('tbody tr').first.wait_for()
         assert page.locator('tbody tr').count() == 20
         assert 'browse=all' in page.url
@@ -110,15 +119,15 @@ with sync_playwright() as p:
         industry_select = page.locator('select[aria-label="산업 분류"]')
         selected_industry = industry_select.locator('option').nth(1).get_attribute('value')
         industry_select.select_option(selected_industry)
-        page.wait_for_function('location.search.includes("industry=") && location.search.includes("page=1")')
-        expected_count = min(20, len([r for r in fixtures['companies'] if selected_industry in (r['industry_category'], r['industry_code'])]))
+        page.wait_for_function('location.search.includes("industry_group=") && location.search.includes("page=1")')
+        expected_count = min(20, len([r for r in fixtures['companies'] if selected_industry == r['industry_group']]))
         page.wait_for_function('n=>document.querySelectorAll("tbody tr").length===n', arg=expected_count)
         page.locator('select[aria-label="수집 보고서 사업연도"]').select_option('2025')
         page.wait_for_function('location.search.includes("year=2025") && location.search.includes("page=1")')
-        page.get_by_role('button', name='산업별 탐색으로 돌아가기', exact=True).click()
-        page.locator('.topic-card').first.wait_for()
-        assert urlparse(page.url).query == ''
-        search = page.get_by_role('searchbox')
+        page.get_by_role('button', name='검색·필터 초기화', exact=True).click()
+        page.locator('tbody tr').first.wait_for()
+        assert 'industry_group=' not in page.url and 'year=' not in page.url
+        search = page.get_by_role('combobox', name='기업명 또는 종목코드')
         search.fill('005380')
         page.get_by_role('button', name='검색', exact=True).click()
         page.locator('.company-name').first.wait_for()
@@ -134,11 +143,11 @@ with sync_playwright() as p:
         page.get_by_role('button', name='다시 시도', exact=True).click()
         page.locator('.company-name').first.wait_for()
         search.fill('')
-        page.locator('.topic-card').first.wait_for()
-        assert page.locator('tbody tr').count() == 0
+        page.get_by_role('button', name='검색', exact=True).click()
+        page.wait_for_function('document.querySelectorAll("tbody tr").length===20')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         checks.append(dict(width=width, public_navigation=True, original_features_preserved=True,
-                           topics=6, guest_report=True, browse_and_pagination=True,
+                           industry_navigation=True, guest_report=True, browse_and_pagination=True,
                            industry_and_year_filter=True, leading_zero=True, empty_error_retry=True, no_overflow=True))
         page.close()
 
@@ -192,7 +201,9 @@ with sync_playwright() as p:
     page.route('**/api/**', respond)
     def member_auth(route):
         path = urlparse(route.request.url).path
-        data = {'user': {'id': 7, 'nickname': '검증회원'}} if path.endswith('/me/') else {'csrf_token': 'test-only', 'access': 'test-only'}
+        data = ({'has_refresh_cookie': True} if path.endswith('/session-status/') else
+                {'user': {'id': 7, 'nickname': '검증회원'}} if path.endswith('/me/') else
+                {'csrf_token': 'test-only', 'access': 'test-only'})
         route.fulfill(status=200, content_type='application/json', body=json.dumps(data))
     page.route('**/api/accounts/**', member_auth)
     page.goto(BASE)
