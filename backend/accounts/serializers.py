@@ -127,9 +127,7 @@ class UserSerializer(serializers.ModelSerializer):
         return not has_current_consent(user)
 
     def get_can_change_nickname(self, user):
-        return not AccountProfile.objects.filter(
-            user=user, nickname_changed_at__isnull=False,
-        ).exists()
+        return True
 
     def get_nickname(self, user):
         try:

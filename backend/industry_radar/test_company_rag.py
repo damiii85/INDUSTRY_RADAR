@@ -73,6 +73,36 @@ class CompanyRagTests(RecommendationFixture, TestCase):
         snapshot.save()
         self.assertEqual(retrieve_company({**self.params, 'question': '매출액과 원가율'}), [])
 
+    def test_short_revenue_change_question_prioritizes_verified_financials(self):
+        self.financial()
+        rows = retrieve_company({**self.params, 'question': '최근 매출 변화는?'})
+        self.assertTrue(rows)
+        self.assertEqual(rows[0]['proof']['source_kind'], 'financial')
+        self.assertIn('매출액: 2000000KRW', rows[0]['text'])
+
+    @patch('industry_radar.rag_services.GMSClient')
+    def test_example_questions_use_selected_financial_evidence_without_ai(self, client):
+        snapshot = self.financial()
+        params = {'company_id': self.company.pk, 'years': '2024', 'as_of': '2025-12-31'}
+        response = self.client.get(self.url, params)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('선택한 연도의 회사 전체 매출액은 얼마인가요?', response.data['suggested_questions'])
+        self.assertNotIn('연구개발비는 얼마인가요?', response.data['suggested_questions'])
+        self.assertNotIn('실제 양산은 언제 시작했나요?', response.data['suggested_questions'])
+        snapshot.source_hash = '0' * 64
+        snapshot.save()
+        response = self.client.get(self.url, params)
+        self.assertNotIn('선택한 연도의 회사 전체 매출액은 얼마인가요?', response.data['suggested_questions'])
+        client.assert_not_called()
+
+    def test_examples_do_not_fall_back_to_other_years(self):
+        self.financial()
+        response = self.client.get(self.url, {
+            'company_id': self.company.pk, 'years': '2023', 'as_of': '2025-12-31',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['suggested_questions'], [])
+
     def test_api_catalog_and_answer_do_not_require_case_id(self):
         catalog = self.client.get(self.url, {'company_id': self.company.pk})
         self.assertEqual(catalog.status_code, 200)
